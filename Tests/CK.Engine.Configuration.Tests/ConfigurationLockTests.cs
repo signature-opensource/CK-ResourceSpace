@@ -324,6 +324,12 @@ public class ConfigurationLockTests
         c.IsLocked( "Parties:Default:Address" ).ShouldBeFalse();
         CompiledConfiguration.Empty.IsEmpty.ShouldBeTrue();
         CompiledConfiguration.Empty.IsLocked( "Parties:0:Address" ).ShouldBeFalse();
-        Should.Throw<ArgumentException>( () => new CompiledConfiguration( [], ["Parties:0"] ) );
+        // A burnt lock can be the exact path of a projected value: its index is computed by the build (literal match).
+        var exact = new CompiledConfiguration( [], ["CK-AppIdentity:Parties:2:KeyManagement:AutoTrustKey"] );
+        exact.IsLocked( "CK-AppIdentity:Parties:2:KeyManagement:AutoTrustKey" ).ShouldBeTrue();
+        exact.IsLocked( "CK-AppIdentity:Parties:1:KeyManagement:AutoTrustKey" ).ShouldBeFalse();
+        // The $LOCK authoring rule still refuses an index.
+        ConfigurationPathPattern.TryParse( "Parties:0", out _, out _ ).ShouldBeFalse();
+        Should.Throw<ArgumentException>( () => new CompiledConfiguration( [], ["Parties::Address"] ) );
     }
 }
