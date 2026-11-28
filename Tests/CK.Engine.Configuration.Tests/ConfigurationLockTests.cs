@@ -311,4 +311,19 @@ public class ConfigurationLockTests
         ConfigurationPathPattern.TryParse( pattern, out var p, out _ ).ShouldBeTrue();
         p.Covers( path ).ShouldBe( covers );
     }
+
+    [Test]
+    public void the_CompiledConfiguration_of_the_run_time()
+    {
+        var c = new CompiledConfiguration( [new( "Host:Options:Delay", "12" ), new( "Absent", null )], ["Parties:[*]:Address"] );
+        c.IsEmpty.ShouldBeFalse();
+        c.Values["host:options:DELAY"].ShouldBe( "12" );
+        c.Values.ShouldContainKeyAndValue( "Absent", null );
+        c.Locks.Select( l => l.Text ).ShouldBe( ["Parties:[*]:Address"] );
+        c.IsLocked( "Parties:0:Address:Port" ).ShouldBeTrue();
+        c.IsLocked( "Parties:Default:Address" ).ShouldBeFalse();
+        CompiledConfiguration.Empty.IsEmpty.ShouldBeTrue();
+        CompiledConfiguration.Empty.IsLocked( "Parties:0:Address" ).ShouldBeFalse();
+        Should.Throw<ArgumentException>( () => new CompiledConfiguration( [], ["Parties:0"] ) );
+    }
 }
