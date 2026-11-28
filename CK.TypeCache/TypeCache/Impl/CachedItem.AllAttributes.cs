@@ -31,7 +31,8 @@ public abstract partial class CachedItem
             cachedAttributes = attributes = rawAttributes;
             return true;
         }
-        attributes = default;
+        // Without any EngineAttribute, the attributes are the raw ones.
+        attributes = rawAttributes;
         for( int i = 0; i < rawAttributes.Length; i++ )
         {
             var attr = rawAttributes[i];

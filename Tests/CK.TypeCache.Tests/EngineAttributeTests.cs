@@ -65,6 +65,24 @@ public class EngineAttributeTests
     }
 
 
+    [System.Obsolete( "A regular attribute." )]
+    public class WithoutEngineAttribute
+    {
+    }
+
+    [Test]
+    public void TryGetAllAttributes_without_engine_attribute_returns_the_raw_attributes()
+    {
+        var c = new GlobalTypeCache();
+        var t = c.Get( typeof( WithoutEngineAttribute ) );
+        t.RawAttributes.Length.ShouldBeGreaterThan( 0 );
+        t.TryGetAllAttributes( TestHelper.Monitor, out var attributes ).ShouldBeTrue();
+        attributes.ShouldBe( t.RawAttributes );
+        // The second call uses the cache.
+        t.TryGetAllAttributes( TestHelper.Monitor, out attributes ).ShouldBeTrue();
+        attributes.ShouldBe( t.RawAttributes );
+    }
+
     [Test]
     public void TryGetAllAttributes_on_type()
     {
