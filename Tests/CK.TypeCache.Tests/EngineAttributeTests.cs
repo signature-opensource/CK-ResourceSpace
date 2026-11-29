@@ -116,6 +116,36 @@ public class EngineAttributeTests
         withTypedChildren.ChildrenImpl.ShouldAllBe( a => a.TheAttributeName.StartsWith( "AnotherDemo-" ) );
     }
 
+    public class WithDecoratedMethod
+    {
+        [OnMethodEngine]
+        public void Handle( int value ) { }
+    }
+
+    [OnMethodEngine]
+    public class WithMethodAttributeOnType
+    {
+    }
+
+    [Test]
+    public void implementation_typed_by_a_member_class()
+    {
+        var c = new GlobalTypeCache();
+        var method = c.Get( typeof( WithDecoratedMethod ) ).DeclaredMembers.Single( m => m.Name == "Handle" );
+        method.TryGetAllAttributes( TestHelper.Monitor, out var attributes ).ShouldBeTrue();
+        var impl = attributes.OfType<OnMethodEngineAttributeImpl>().Single();
+        impl.DecoratedItem.ShouldBeSameAs( method );
+        impl.DecoratedItem.Name.ShouldBe( "Handle" );
+
+        // The same attribute on a type: the implementation expects a method.
+        var t = c.Get( typeof( WithMethodAttributeOnType ) );
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            t.TryGetAllAttributes( TestHelper.Monitor, out _ ).ShouldBeFalse();
+            logs.ShouldContain( l => l.Contains( "This implementation expects the attribute to decorate a Method." ) );
+        }
+    }
+
     [Test]
     public void TryGetInitializedAttributes_on_member()
     {
