@@ -187,7 +187,8 @@ Deployment/
   next to the generated Builder, named like the original, it references the original `.App` project and the added
   packages, so that the BinPath of the App has both); its `"HostProject"` is the copy of the original host next to the
   generated Builder (named like it). Its `AppBuilderContext.Deployment` is the deployment: `TryResolveSecret` fails
-  (the build of a deployment never reads a secret, never touches a database). It writes the manifest of each host,
+  (the build of a deployment never touches a database); it reads only the secrets of the Compile level, burnt, from
+  the folder named by `CK_SECRETS_DIRECTORY` (see "The secrets"). It writes the manifest of each host,
   `$StObjGen/Deployment.manifest` (`AppContextConfiguration.WriteDeploymentManifests`; CK.AppDeployment adds it to the
   file that the publication writes next to the executable): the full name, the deployment and its bases, the
   publication properties of the host, the names of the secrets the host needs ("Secrets") and of the optional ones ("OptionalSecrets"), its values per deployment; for a fleet, its instances (each configured one with
@@ -274,10 +275,18 @@ A secret is never written in a configuration file: its place holds a **handle**,
 ```
 
 - **A handle is a value like another one:** in the flattened configuration it is the key `"<path>:$SECRET"` whose value
-  is the name. It is projected as is in the host's `appsettings.json`; a `"$LOCK"` to `Compile` on the value burns the
-  handle, never a value (the name is fixed by the build, the value is still read at start). An aspect projects a
-  handle with `AppConfiguration.ProjectValue( "<path>:$SECRET", name, "<origin>:$SECRET" )`: the `"$LOCK"` of the value it
+  is the name. It is projected as is in the host's `appsettings.json`. An aspect projects a handle with
+  `AppConfiguration.ProjectValue( "<path>:$SECRET", name, "<origin>:$SECRET" )`: the `"$LOCK"` of the value it
   replaces applies.
+- **A secret of the Compile level** (a `[Compile]` property of a model, a `"$LOCK"` to `Compile` on the value) is
+  resolved by the build and **its value is burnt in the binary** (`BinPathConfiguration.CompiledValues`, at the path of
+  the value), never its handle: whoever has the binary has the secret, changing it needs a build (a warning says so).
+  Its handle is neither projected nor in the manifest of a deployment (`AppConfiguration.BurntHandles`). The secrets
+  come from `BuildSecrets`: the `#Dev/Secrets.json` file for the development build, the folder named by the
+  `CK_SECRETS_DIRECTORY` environment variable for the build of a deployment (a file per secret, `__` separating the
+  segments of its name: `ConfigurationSecret.TryReadDirectory`, the format of the host). A missing secret is an error,
+  a missing optional one leaves its path absent, a name with the placeholders of a fleet is an error (the build is the
+  one of all its instances).
 - **A name** is made of segments separated by `:` made of letters, digits, `_` and `-` (`Duende:ClientSecret`); the
   handle is the only key of its object. Anything else is an error. The handles of a fleet App may use its placeholders
   (`{ "$SECRET": "Worker:{Name}:Key" }`: a secret per instance, resolved with the instance at start): the name of each
@@ -291,11 +300,11 @@ A secret is never written in a configuration file: its place holds a **handle**,
   connection string).
 - **An engine that needs the value at build time** (the setup of a development database) resolves it with
   `AppBuilderContext.TryResolveSecret`, from the `#Dev/Secrets.json` file (`AppContextConfiguration.TryLoadDevSecrets`):
-  the value is never projected nor burnt.
+  the value is never projected.
 - **An optional handle**, `{ "$SECRET?": "<Name>" }`, names a secret that may be missing: the host then leaves its path
   absent, as if nothing were configured there (a one-time enlistment ticket, a feature activated by its secret). The
   deployment, not the code, chooses it: the rules of a handle apply (`"<path>:$SECRET?"` in the flattened configuration,
-  projected and burnt as is).
+  projected as is; at the Compile level, a missing secret leaves its path absent).
 
 The Builder checks them (`AppContextConfiguration.CheckSecrets`) with the restrictions.
 
@@ -317,7 +326,7 @@ Then it receives an `AppBuilderContext`:
   been applied before).
   - `AppConfiguration.AddCompileKey( path )` keeps a key out of the projection (what only the build reads: a type set).
   - `AppConfiguration.AddCompileValue( path )` declares a `[Compile]` value of a model: kept out of the projection and
-    burnt (`BinPathConfiguration.CompiledValues`, a secret by its handle): the run time reads it from the generated code.
+    burnt (`BinPathConfiguration.CompiledValues`, a secret by its value): the run time reads it from the generated code.
   - `AppConfiguration.AddDeclarationKey( path )` keeps a declaration: a section (a feature of a client) that the
     projection empties (all its keys are compile time keys) is written as `true`.
   - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a party's, a client's:

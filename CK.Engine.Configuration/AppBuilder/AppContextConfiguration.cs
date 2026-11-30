@@ -432,8 +432,12 @@ public sealed partial class AppContextConfiguration
             bool success = true;
             foreach( var (path, value) in a.ProjectedValues.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) )
             {
-                // A burnt value is in the generated code, not in the file.
-                if( a.BinPathConfiguration.CompiledValues.ContainsKey( path ) ) continue;
+                // A burnt value is in the generated code, not in the file (a burnt secret: its value, not its handle).
+                if( a.BinPathConfiguration.CompiledValues.ContainsKey( path )
+                    || (ConfigurationSecret.IsHandlePath( path, out var valuePath ) && a.BinPathConfiguration.CompiledLocks.Contains( valuePath )) )
+                {
+                    continue;
+                }
                 var parts = path.Split( ':' );
                 if( a.Configuration.TryGetSection( parts[0] ) != null )
                 {

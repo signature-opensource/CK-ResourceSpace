@@ -30,7 +30,8 @@ public sealed partial class AppContextConfiguration
     /// Writes the manifest (<see cref="DeploymentManifestFileName"/>) of each App built for a deployment in its ".Host"
     /// project: the full name of its party, the deployment (its name, its environment, its <c>"$BASE"</c> chain), the
     /// MSBuild properties of its publication (<see cref="CentralDeploymentSettings.GetPublishProperties"/>), the
-    /// names of the secrets that the host needs (the handles of its configuration and of its burnt values), and its values
+    /// names of the secrets that the host needs (the handles of its configuration and of its projected values, except the
+    /// ones of the Compile level: <see cref="AppConfiguration.BurntHandles"/>), and its values
     /// per deployment (its addresses, its public URLs...: the values covered by the keys per deployment of the App).
     /// The manifest of a fleet (a template App: "InstanceCount", "Instances" or "MaxInstanceCount") lists its instances:
     /// each configured one with its full name, its start arguments and its values per deployment resolved, and the
@@ -52,12 +53,15 @@ public sealed partial class AppContextConfiguration
             {
                 if( ConfigurationPathPattern.TryParse( text, out var p, out _ ) ) patterns.Add( p );
             }
-            // The required secrets and the optional ones (a name required somewhere is required).
+            // The required secrets and the optional ones (a name required somewhere is required). The secrets of the
+            // Compile level are burnt: the host doesn't need them.
             var secrets = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
             var optionalSecrets = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
-            CollectSecrets( a.Configuration.AsEnumerable( makePathsRelative: true ), secrets, optionalSecrets );
+            CollectSecrets( a.Configuration.AsEnumerable( makePathsRelative: true )
+                                           .Where( kv => !a.BurntHandles.Contains( a.ToHostPath( kv.Key ) ) ), secrets, optionalSecrets );
             var values = PerDeploymentValues( a.Configuration, patterns );
-            CollectSecrets( a.ProjectedValues.Concat( a.BinPathConfiguration.CompiledValues ).Select( kv => KeyValuePair.Create( kv.Key, (string?)kv.Value ) ), secrets, optionalSecrets );
+            CollectSecrets( a.ProjectedValues.Where( kv => !a.BurntHandles.Contains( kv.Key ) )
+                                             .Select( kv => KeyValuePair.Create( kv.Key, (string?)kv.Value ) ), secrets, optionalSecrets );
             optionalSecrets.ExceptWith( secrets );
             var bases = new JsonArray();
             for( var d = deployment.Base; d != null; d = d.Base ) bases.Add( d.Name );

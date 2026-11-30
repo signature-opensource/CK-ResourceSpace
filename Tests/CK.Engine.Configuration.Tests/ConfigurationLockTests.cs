@@ -3,6 +3,7 @@ using CK.Setup;
 using NUnit.Framework;
 using Shouldly;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using static CK.Testing.MonitorTestHelper;
@@ -239,17 +240,20 @@ public class ConfigurationLockTests
         front.AddCompileValue( "Web:Key" );
         front.AddCompileValue( "Web:Build" );
         front.CompileKeys.ShouldContain( "Web:RequestPath" );
-        app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
+        var secrets = BuildSecrets.ForDevelopment( new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase ) { { "WebKey", "k3y" } } );
+        app.ApplyLocks( TestHelper.Monitor, secrets: secrets ).ShouldBeTrue();
         var compiled = front.BinPathConfiguration.CompiledValues;
         compiled.Count.ShouldBe( 3 );
         compiled["Web:RequestPath"].ShouldBe( "/web" );
-        // A secret burns its handle.
-        compiled["Web:Key:$SECRET"].ShouldBe( "WebKey" );
+        // A secret is resolved by the build: its value is burnt, never its handle.
+        compiled["Web:Key"].ShouldBe( "k3y" );
+        front.BurntHandles.ShouldBe( ["Web:Key:$SECRET"] );
         compiled["Web:Build:Mode"].ShouldBe( "Aot" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         var appSettings = File.ReadAllText( front.HostProjectPath.AppendPart( "appsettings.json" ) );
         appSettings.ShouldNotContain( "/web" );
         appSettings.ShouldNotContain( "WebKey" );
+        appSettings.ShouldNotContain( "k3y" );
         appSettings.ShouldContain( "5000" );
     }
 

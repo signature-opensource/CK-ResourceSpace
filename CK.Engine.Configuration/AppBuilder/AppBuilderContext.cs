@@ -42,7 +42,8 @@ public sealed class AppBuilderContext
     /// <summary>
     /// Resolves a secret (see <see cref="ConfigurationSecret"/>) for an engine that needs its value at build time (the
     /// setup of a development database): from the secrets of the development (the "#Dev/Secrets.json" file of the
-    /// solution). The value must never be projected nor burnt: the handle is.
+    /// solution). The value must never be projected: the handle is (the secrets of the Compile level are burnt by
+    /// <see cref="AppContextConfiguration.ApplyLocks"/>, from the <see cref="BuildSecrets"/>).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="name">The name of the secret.</param>

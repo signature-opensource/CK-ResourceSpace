@@ -18,12 +18,16 @@ public sealed partial class AppContextConfiguration
     /// (<see cref="ConfigurationLockAttribute"/>). Called once the contributors have contributed (they declared the
     /// anchors, the sections read at start and the compile keys), before <see cref="WriteProjections(IActivityMonitor)"/>.
     /// The values restricted to <see cref="ConfigurationLevel.Compile"/> are burnt: they go to the
-    /// <see cref="BinPathConfiguration.CompiledValues"/> of their App, not to its host's "appsettings.json".
+    /// <see cref="BinPathConfiguration.CompiledValues"/> of their App, not to its host's "appsettings.json". A secret of
+    /// the Compile level is resolved from the <paramref name="secrets"/>: its value is burnt (never its handle).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="packageLocks">The restrictions declared by the configurable types of each App (its type set).</param>
+    /// <param name="secrets">The secrets of the build (none by default: a secret to burn is then an error).</param>
     /// <returns>True on success, false on error (errors are logged).</returns>
-    public bool ApplyLocks( IActivityMonitor monitor, Func<AppConfiguration, IEnumerable<PackageConfigurationLock>>? packageLocks = null )
+    public bool ApplyLocks( IActivityMonitor monitor,
+                            Func<AppConfiguration, IEnumerable<PackageConfigurationLock>>? packageLocks = null,
+                            BuildSecrets? secrets = null )
     {
         bool success = true;
         foreach( var l in _builderLocks )
@@ -34,7 +38,7 @@ public sealed partial class AppContextConfiguration
         var used = new HashSet<ConfigurationLockEntry>();
         foreach( var a in _apps )
         {
-            success &= ApplyLocks( monitor, a, _builderLocks, packageLocks?.Invoke( a ) ?? [], used );
+            success &= ApplyLocks( monitor, a, _builderLocks, packageLocks?.Invoke( a ) ?? [], used, secrets );
         }
         foreach( var l in _builderLocks.Where( l => !used.Contains( l ) ) )
         {
@@ -52,14 +56,16 @@ public sealed partial class AppContextConfiguration
     /// <param name="builderLocks">The entries of the "$LOCK" of the AppContext aspects.</param>
     /// <param name="packageLocks">The restrictions declared by the configurable types of the App.</param>
     /// <param name="usedBuilderLocks">Collects the entries of <paramref name="builderLocks"/> that locked a value.</param>
+    /// <param name="secrets">The secrets of the build (none by default: a secret to burn is then an error).</param>
     /// <returns>True on success, false on error (errors are logged).</returns>
     public static bool ApplyLocks( IActivityMonitor monitor,
                                    AppConfiguration app,
                                    IReadOnlyList<ConfigurationLockEntry> builderLocks,
                                    IEnumerable<PackageConfigurationLock> packageLocks,
-                                   ISet<ConfigurationLockEntry>? usedBuilderLocks = null )
+                                   ISet<ConfigurationLockEntry>? usedBuilderLocks = null,
+                                   BuildSecrets? secrets = null )
     {
-        var r = new LockResolver( monitor, app );
+        var r = new LockResolver( monitor, app, secrets ?? new BuildSecrets( null, "the build has no source of secrets" ) );
         foreach( var l in app.Locks ) r.Apply( l );
         foreach( var p in packageLocks ) r.Apply( p );
         if( r.Success ) r.Burn( builderLocks, usedBuilderLocks );
@@ -93,6 +99,7 @@ public sealed partial class AppContextConfiguration
         readonly Dictionary<string, Locked> _locked;
         // The patterns of the host's configuration restricted to Compile.
         readonly HashSet<string> _hostLocks;
+        readonly BuildSecrets _secrets;
         bool _success;
 
         // A handle: its key ("$SECRET" or "$SECRET?") and the name of the secret.
@@ -111,10 +118,11 @@ public sealed partial class AppContextConfiguration
             public bool IsInit;
         }
 
-        public LockResolver( IActivityMonitor monitor, AppConfiguration app )
+        public LockResolver( IActivityMonitor monitor, AppConfiguration app, BuildSecrets secrets )
         {
             _monitor = monitor;
             _app = app;
+            _secrets = secrets;
             _root = app.Configuration;
             _anchors = app.Anchors.ToDictionary( a => a.Path, StringComparer.OrdinalIgnoreCase );
             _byFallback = new Dictionary<string, List<ConfigurationAnchor>>( StringComparer.OrdinalIgnoreCase );
@@ -353,8 +361,8 @@ public sealed partial class AppContextConfiguration
         public void Burn( IReadOnlyList<ConfigurationLockEntry> builderLocks, ISet<ConfigurationLockEntry>? usedBuilderLocks )
         {
             var b = _app.BinPathConfiguration;
-            // The Compile values of the models: the run time reads them from the generated code. A secret burns its
-            // handle (its "$SECRET" key): the host resolves it when it starts.
+            // The Compile values of the models: the run time reads them from the generated code. A secret is resolved
+            // by the build: its value is burnt.
             foreach( var path in _app.CompileValues.Order( StringComparer.OrdinalIgnoreCase ) )
             {
                 if( Section( path ) is { } s ) BurnLeaves( b, path, s );
@@ -362,8 +370,15 @@ public sealed partial class AppContextConfiguration
             foreach( var (path, l) in _locked.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) )
             {
                 if( l.Level != ConfigurationLevel.Compile || !l.IsInit ) continue;
-                // A secret burns its handle, never its value: the host resolves it when it starts.
-                if( l.Handle is SecretHandle h ) b.CompiledValues[$"{_app.ToHostPath( path )}:{h.Key}"] = h.Name;
+                if( l.Handle is SecretHandle h )
+                {
+                    var hostPath = _app.ToHostPath( path );
+                    _app.AddBurntHandle( $"{hostPath}:{h.Key}" );
+                    if( _secrets.TryResolve( _monitor, hostPath, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, out var secret, ref _success ) )
+                    {
+                        b.CompiledValues[hostPath] = secret;
+                    }
+                }
                 else b.CompiledValues[_app.ToHostPath( path )] = l.Value;
                 _app.AddBurntKey( path );
             }
@@ -401,15 +416,41 @@ public sealed partial class AppContextConfiguration
                 }
                 if( burnt )
                 {
-                    b.CompiledValues[hostPath] = _app.ProjectedValues[hostPath];
-                    b.CompiledLocks.Add( hostPath );
+                    // A projected handle: the secret is resolved, its value is burnt at the path of the value.
+                    if( ConfigurationSecret.IsHandlePath( hostPath, out var valuePath, out var isOptional ) )
+                    {
+                        _app.AddBurntHandle( hostPath );
+                        if( _secrets.TryResolve( _monitor, valuePath, _app.ProjectedValues[hostPath], isOptional, out var secret, ref _success ) )
+                        {
+                            b.CompiledValues[valuePath] = secret;
+                        }
+                        b.CompiledLocks.Add( valuePath );
+                    }
+                    else
+                    {
+                        b.CompiledValues[hostPath] = _app.ProjectedValues[hostPath];
+                        b.CompiledLocks.Add( hostPath );
+                    }
                 }
             }
         }
 
         void BurnLeaves( BinPathConfiguration b, string path, ImmutableConfigurationSection s )
         {
-            if( s.Value != null ) b.CompiledValues[_app.ToHostPath( path )] = s.Value;
+            if( s.Value != null )
+            {
+                var hostPath = _app.ToHostPath( path );
+                // A handle: the secret is resolved, its value is burnt at the path of the value.
+                if( ConfigurationSecret.IsHandlePath( hostPath, out var valuePath, out var isOptional ) )
+                {
+                    _app.AddBurntHandle( hostPath );
+                    if( _secrets.TryResolve( _monitor, valuePath, s.Value, isOptional, out var secret, ref _success ) )
+                    {
+                        b.CompiledValues[valuePath] = secret;
+                    }
+                }
+                else b.CompiledValues[hostPath] = s.Value;
+            }
             foreach( var c in s.GetChildren() ) BurnLeaves( b, Combine( path, c.Key ), c );
         }
 

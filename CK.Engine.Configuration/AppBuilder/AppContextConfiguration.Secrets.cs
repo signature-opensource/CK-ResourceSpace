@@ -192,7 +192,8 @@ public sealed partial class AppContextConfiguration
     /// <summary>
     /// Reads the secrets of the development (the <see cref="ConfigurationSecret.DevFileName"/> file of the "#Dev" folder of
     /// the solution: the git working folder of the builder) for the engines that need a value at build time (the setup
-    /// of a development database). They are never projected nor burnt. A missing file is an empty set.
+    /// of a development database) and for the secrets of the Compile level, burnt in the binary (see
+    /// <see cref="BuildSecrets"/>). They are never projected. A missing file is an empty set.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="secrets">The secrets by name.</param>

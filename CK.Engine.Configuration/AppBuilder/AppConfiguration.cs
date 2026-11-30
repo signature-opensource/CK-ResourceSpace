@@ -24,6 +24,7 @@ public sealed class AppConfiguration
     readonly Dictionary<string, ConfigurationAnchor> _anchors;
     readonly HashSet<string> _initSections;
     readonly HashSet<string> _burntKeys;
+    readonly HashSet<string> _burntHandles = new( StringComparer.OrdinalIgnoreCase );
     readonly HashSet<string> _runValues;
     readonly HashSet<string> _secretKeys;
     readonly HashSet<string> _perDeploymentKeys;
@@ -402,6 +403,15 @@ public sealed class AppConfiguration
     public IReadOnlyCollection<string> BurntKeys => _burntKeys;
 
     internal void AddBurntKey( string path ) => _burntKeys.Add( path );
+
+    /// <summary>
+    /// Gets the paths, in the host's configuration, of the secret handles of the Compile level
+    /// (<c>"&lt;path&gt;:$SECRET"</c>): the build burnt the value of their secret (or left the path of an optional one
+    /// absent), the host never resolves them.
+    /// </summary>
+    public IReadOnlyCollection<string> BurntHandles => _burntHandles;
+
+    internal void AddBurntHandle( string hostPath ) => _burntHandles.Add( hostPath );
 
     /// <summary>
     /// Gets the path of a key of the <see cref="Configuration"/> in the host's configuration: in its section when its
