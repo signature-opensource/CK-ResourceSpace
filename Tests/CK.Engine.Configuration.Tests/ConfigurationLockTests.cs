@@ -337,6 +337,28 @@ public class ConfigurationLockTests
         o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Host:Options:Delay", null );
     }
 
+    // A singleton that is its own model: its properties have any level.
+    [ConfigurationSection( "SelfModel" )]
+    [ConfigurationModel]
+    public sealed class FakeSelfModel
+    {
+        [Compile]
+        public string? Built { get; init; }
+
+        [Init]
+        public string? Started { get; init; }
+
+        [Run]
+        public int Changed { get; set; }
+    }
+
+    [Test]
+    public void the_run_properties_of_a_singleton_that_is_its_own_model_are_its_Run_properties()
+    {
+        ConfigurationRunProperty.TryCollect( TestHelper.Monitor, typeof( FakeSelfModel ), out var properties ).ShouldBeTrue();
+        properties.Select( p => p.ConfigurationPath ).ShouldBe( ["Singletons:SelfModel:Changed"] );
+    }
+
     [TestCase( "Parties:[*]:Address", "Parties:3:Address", true )]
     [TestCase( "Parties:[*]:Address", "Parties:X:Address", false )]
     [TestCase( "Endpoints:*:Url", "endpoints:Http:url", true )]

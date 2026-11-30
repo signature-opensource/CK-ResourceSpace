@@ -73,7 +73,9 @@ public sealed class ConfigurationRunProperty
     /// <summary>
     /// Collects the run properties of a type that declares a section: its properties decorated with
     /// <see cref="RunAttribute"/> and, through a decorated property
-    /// whose type is a class, the ones of this class.
+    /// whose type is a class, the ones of this class. Another level is an error, except on a singleton that is its own
+    /// model (a <see cref="ConfigurationModelAttribute"/> class: its <see cref="CompileAttribute"/> and
+    /// <see cref="InitAttribute"/> properties are the ones of a model).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="owner">The type that declares the section.</param>
@@ -89,9 +91,11 @@ public sealed class ConfigurationRunProperty
             monitor.Error( $"Invalid [ConfigurationSection( \"{section}\" )] on '{owner.ToCSharpName()}': a section is a key of the \"{AppContextConfiguration.SingletonsKey}\" of the App." );
             return false;
         }
-        return Collect( monitor, owner, section, owner, [], properties );
+        // A singleton that is its own model: its properties are the ones of a model, at any level.
+        bool isModel = owner.IsDefined( typeof( ConfigurationModelAttribute ), inherit: false );
+        return Collect( monitor, owner, section, owner, [], properties, isModel );
 
-        static bool Collect( IActivityMonitor monitor, Type owner, string section, Type t, List<PropertyInfo> chain, List<ConfigurationRunProperty> properties )
+        static bool Collect( IActivityMonitor monitor, Type owner, string section, Type t, List<PropertyInfo> chain, List<ConfigurationRunProperty> properties, bool isModel )
         {
             bool success = true;
             foreach( var p in t.GetProperties( BindingFlags.Public | BindingFlags.Instance ) )
@@ -101,6 +105,7 @@ public sealed class ConfigurationRunProperty
                 var where = $"'{owner.ToCSharpName()}.{string.Join( '.', chain.Select( c => c.Name ).Append( p.Name ) )}'";
                 if( a.Level != ConfigurationLevel.Run )
                 {
+                    if( isModel ) continue;
                     monitor.Error( $"[{a.Level}] on {where}: only [Run] is declared on a property of a section (Init is the capability of what the code reads at start)." );
                     success = false;
                     continue;
@@ -118,7 +123,7 @@ public sealed class ConfigurationRunProperty
                 }
                 else if( p.PropertyType.IsClass && p.GetMethod?.IsPublic == true && chain.Count < 8 && !chain.Any( c => c.PropertyType == p.PropertyType ) )
                 {
-                    success &= Collect( monitor, owner, section, p.PropertyType, path, properties );
+                    success &= Collect( monitor, owner, section, p.PropertyType, path, properties, isModel );
                 }
                 else
                 {
