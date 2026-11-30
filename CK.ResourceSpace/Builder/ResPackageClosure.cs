@@ -21,7 +21,10 @@ using Ref = ResPackageDescriptor.Ref;
 ///     Children, Groups and its <see cref="ICachedType.AlsoRegisterTypes"/>) are kept. This is "forward only": a package
 ///     that declares a RequiredBy or a Groups to a kept package is not kept because of it.
 ///     </item>
-///     <item>The optional references ([Optional...] variants) never keep a package.</item>
+///     <item>
+///     The optional references ([Optional...] variants, and the <see cref="ICachedType.OptionalAlsoRegisterTypes"/>) never
+///     keep a package.
+///     </item>
 ///     <item>A reference to a multiple abstraction never keeps a package.</item>
 ///     <item>
 ///     A required reference to a single abstraction keeps its implementation: the only root candidate that implements it,

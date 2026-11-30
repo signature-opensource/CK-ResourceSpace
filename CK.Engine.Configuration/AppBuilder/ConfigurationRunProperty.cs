@@ -62,7 +62,7 @@ public sealed class ConfigurationRunProperty
 
     /// <summary>
     /// Collects the run properties of a type that declares a section: its properties decorated with
-    /// <see cref="ConfigurationLevelAttribute"/> (<see cref="ConfigurationLevel.Run"/>) and, through a decorated property
+    /// <see cref="RunAttribute"/> and, through a decorated property
     /// whose type is a class, the ones of this class.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -91,7 +91,7 @@ public sealed class ConfigurationRunProperty
                 var where = $"'{owner.ToCSharpName()}.{string.Join( '.', chain.Select( c => c.Name ).Append( p.Name ) )}'";
                 if( a.Level != ConfigurationLevel.Run )
                 {
-                    monitor.Error( $"[ConfigurationLevel( {a.Level} )] on {where}: only Run is declared (Init is the capability of what the code reads at start)." );
+                    monitor.Error( $"[{a.Level}] on {where}: only [Run] is declared on a property of a section (Init is the capability of what the code reads at start)." );
                     success = false;
                     continue;
                 }

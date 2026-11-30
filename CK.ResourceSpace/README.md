@@ -113,8 +113,11 @@ cyclic message above comes from a fixture where two groups sharing an item are a
 A package registered with `isOptional: true` (or, by default, decorated with an `IOptionalResourceGroupAttribute`
 whose `IsOptional` is true) is dropped by the sort unless a required package reaches it. Reaching is **forward
 only**: a kept package keeps the targets of its required references (its package, `Requires`, `RequiredBy`,
-`Children`, `Groups`) and of its `ICachedType.AlsoRegisterTypes`. A package that declares a `RequiredBy` or a
-`Groups` to a kept package is not kept because of it, and an `[Optional...]` reference never keeps anything.
+`Children`, `Groups`) and of its `ICachedType.AlsoRegisterTypes` (an unregistered one is registered as required, an
+optional one is no more optional). A package that declares a `RequiredBy` or a `Groups` to a kept package is not kept
+because of it, and an `[Optional...]` reference never keeps anything. The `ICachedType.OptionalAlsoRegisterTypes` of a
+kept package are registered with their own optionality when they are not registered yet, and never promoted: an opt-in
+type stays optional until something requires it.
 A required reference to an unregistered package fails, unless a `ResSpaceConfiguration.PackageResolver` registers it.
 
 [`ResPackageClosure.Compute`](Builder/ResPackageClosure.cs) computes this set from the types alone, before any

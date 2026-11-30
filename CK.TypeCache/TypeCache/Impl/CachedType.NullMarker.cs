@@ -34,6 +34,8 @@ partial class CachedType
 
         public ImmutableArray<ICachedType> AlsoRegisterTypes => throw new NotImplementedException();
 
+        public ImmutableArray<ICachedType> OptionalAlsoRegisterTypes => throw new NotImplementedException();
+
         public IReadOnlySet<ICachedType> ConcreteGeneralizations => throw new NotImplementedException();
 
         public int TypeDepth => throw new NotImplementedException();

@@ -46,6 +46,8 @@ sealed class CachedGenericParameter : ICachedType
 
     public ImmutableArray<ICachedType> AlsoRegisterTypes => ImmutableArray<ICachedType>.Empty;
 
+    public ImmutableArray<ICachedType> OptionalAlsoRegisterTypes => ImmutableArray<ICachedType>.Empty;
+
     public IReadOnlySet<ICachedType> ConcreteGeneralizations => ImmutableHashSet<ICachedType>.Empty;
 
     public ICachedType? DeclaringType => _declaringType ??= _typeCache.Get( _parameter.DeclaringType! );

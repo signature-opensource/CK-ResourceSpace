@@ -119,6 +119,13 @@ public interface ICachedType : ICachedItem
     ImmutableArray<ICachedType> AlsoRegisterTypes { get; }
 
     /// <summary>
+    /// Gets the types that should be considered when this one is considered, when they can be: an excluded one is
+    /// not an error, and they keep their own optionality.
+    /// See <see cref="OptionalAlsoRegisterTypeAttribute{T}"/>.
+    /// </summary>
+    ImmutableArray<ICachedType> OptionalAlsoRegisterTypes { get; }
+
+    /// <summary>
     /// Gets the <see cref="Interfaces"/> and all the <see cref="BaseType"/> excluding types that are <see cref="IsTypeDefiner"/>.
     /// </summary>
     IReadOnlySet<ICachedType> ConcreteGeneralizations { get; }

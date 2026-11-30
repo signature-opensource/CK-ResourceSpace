@@ -353,6 +353,12 @@ public sealed partial class AppContextConfiguration
         public void Burn( IReadOnlyList<ConfigurationLockEntry> builderLocks, ISet<ConfigurationLockEntry>? usedBuilderLocks )
         {
             var b = _app.BinPathConfiguration;
+            // The Compile values of the models: the run time reads them from the generated code. A secret burns its
+            // handle (its "$SECRET" key): the host resolves it when it starts.
+            foreach( var path in _app.CompileValues.Order( StringComparer.OrdinalIgnoreCase ) )
+            {
+                if( Section( path ) is { } s ) BurnLeaves( b, path, s );
+            }
             foreach( var (path, l) in _locked.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) )
             {
                 if( l.Level != ConfigurationLevel.Compile || !l.IsInit ) continue;
@@ -399,6 +405,12 @@ public sealed partial class AppContextConfiguration
                     b.CompiledLocks.Add( hostPath );
                 }
             }
+        }
+
+        void BurnLeaves( BinPathConfiguration b, string path, ImmutableConfigurationSection s )
+        {
+            if( s.Value != null ) b.CompiledValues[_app.ToHostPath( path )] = s.Value;
+            foreach( var c in s.GetChildren() ) BurnLeaves( b, Combine( path, c.Key ), c );
         }
 
         bool IsCompileKey( string path ) => _app.CompileKeys.Any( k => IsUnder( path, k ) );

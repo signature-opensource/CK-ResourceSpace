@@ -223,6 +223,37 @@ public class ConfigurationLockTests
     }
 
     [Test]
+    public void the_Compile_values_of_a_model_are_burnt()
+    {
+        var app = Load( """
+            {
+              "App": {
+                "FullName": "Sample/$Front",
+                "Web": { "RequestPath": "/web", "Port": 5000, "Key": { "$SECRET": "WebKey" }, "Build": { "Mode": "Aot" } }
+              }
+            }
+            """ );
+        var front = app.Apps.Single();
+        // What a contributor does for the [Compile] properties of a model.
+        front.AddCompileValue( "Web:RequestPath" );
+        front.AddCompileValue( "Web:Key" );
+        front.AddCompileValue( "Web:Build" );
+        front.CompileKeys.ShouldContain( "Web:RequestPath" );
+        app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
+        var compiled = front.BinPathConfiguration.CompiledValues;
+        compiled.Count.ShouldBe( 3 );
+        compiled["Web:RequestPath"].ShouldBe( "/web" );
+        // A secret burns its handle.
+        compiled["Web:Key:$SECRET"].ShouldBe( "WebKey" );
+        compiled["Web:Build:Mode"].ShouldBe( "Aot" );
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        var appSettings = File.ReadAllText( front.HostProjectPath.AppendPart( "appsettings.json" ) );
+        appSettings.ShouldNotContain( "/web" );
+        appSettings.ShouldNotContain( "WebKey" );
+        appSettings.ShouldContain( "5000" );
+    }
+
+    [Test]
     public void a_LOCK_of_a_Builder_aspect_burns_what_it_projects()
     {
         var app = Load( """
@@ -245,10 +276,10 @@ public class ConfigurationLockTests
     [ConfigurationSection( "Host" )]
     public sealed class FakeHost
     {
-        [ConfigurationLevel( ConfigurationLevel.Run )]
+        [Run]
         public int RunnerCount { get; set; }
 
-        [ConfigurationLevel( ConfigurationLevel.Run )]
+        [Run]
         public FakeOptions Options { get; } = new FakeOptions();
 
         public int NotConfigured { get; set; }
@@ -256,7 +287,7 @@ public class ConfigurationLockTests
 
     public sealed class FakeOptions
     {
-        [ConfigurationLevel( ConfigurationLevel.Run )]
+        [Run]
         public TimeSpan Delay { get; set; }
     }
 

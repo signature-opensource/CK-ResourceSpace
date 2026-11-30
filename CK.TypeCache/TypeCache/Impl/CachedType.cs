@@ -19,6 +19,7 @@ sealed partial class CachedType : CachedItem, ICachedType
 
     ImmutableArray<ICachedType> _directInterfaces;
     ImmutableArray<ICachedType> _alsoRegisterTypes;
+    ImmutableArray<ICachedType> _optionalAlsoRegisterTypes;
     IReadOnlySet<ICachedType>? _concreteGeneralizations;
     ICachedType? _declaringType;
     ICachedType? _elementType;
@@ -103,6 +104,8 @@ sealed partial class CachedType : CachedItem, ICachedType
         public ICachedType? BaseType => null;
 
         public ImmutableArray<ICachedType> AlsoRegisterTypes => _nonNullable.AlsoRegisterTypes;
+
+        public ImmutableArray<ICachedType> OptionalAlsoRegisterTypes => _nonNullable.OptionalAlsoRegisterTypes;
 
         public IReadOnlySet<ICachedType> ConcreteGeneralizations => _nonNullable.ConcreteGeneralizations;
 
@@ -229,32 +232,59 @@ sealed partial class CachedType : CachedItem, ICachedType
 
     public ICachedType? BaseType => _baseType;
 
-    public ImmutableArray<ICachedType> AlsoRegisterTypes => _alsoRegisterTypes.IsDefault ? ComputeAlsoRegisterTypes() : _alsoRegisterTypes;
+    public ImmutableArray<ICachedType> AlsoRegisterTypes
+    {
+        get
+        {
+            if( _alsoRegisterTypes.IsDefault ) ComputeAlsoRegisterTypes();
+            return _alsoRegisterTypes;
+        }
+    }
 
-    ImmutableArray<ICachedType> ComputeAlsoRegisterTypes()
+    public ImmutableArray<ICachedType> OptionalAlsoRegisterTypes
+    {
+        get
+        {
+            if( _optionalAlsoRegisterTypes.IsDefault ) ComputeAlsoRegisterTypes();
+            return _optionalAlsoRegisterTypes;
+        }
+    }
+
+    // The [AlsoRegisterType<...>] and the [OptionalAlsoRegisterType<...>] (1 to 8 generic parameters) in one pass.
+    void ComputeAlsoRegisterTypes()
     {
         ImmutableArray<ICachedType>.Builder? b = null;
+        ImmutableArray<ICachedType>.Builder? bOptional = null;
         foreach( var a in AttributesData )
         {
             var t = a.AttributeType;
             if( t.Namespace == "CK.Core" )
             {
-                Throw.DebugAssert( "AlsoRegisterTypeAttribute`".Length == 26 ); 
+                Throw.DebugAssert( "AlsoRegisterTypeAttribute`".Length == 26 );
+                Throw.DebugAssert( "OptionalAlsoRegisterTypeAttribute`".Length == 34 );
                 var sName = t.Name.AsSpan();
-                if( sName.StartsWith( "AlsoRegisterTypeAttribute`", StringComparison.Ordinal )
-                    && int.TryParse( sName.Slice( 26 ), System.Globalization.CultureInfo.InvariantCulture, out int count )
-                    && count is > 0 and < 9 )
-                {
-                    b ??= ImmutableArray.CreateBuilder<ICachedType>();
-                    foreach( var also in t.GetGenericArguments() )
-                    {
-                        b.Add( _cache.Get( also ) );
-                    }
-                }
+                if( IsAlso( sName, "AlsoRegisterTypeAttribute`" ) ) Add( ref b, t );
+                else if( IsAlso( sName, "OptionalAlsoRegisterTypeAttribute`" ) ) Add( ref bOptional, t );
             }
         }
         _alsoRegisterTypes = b != null ? b.DrainToImmutable() : ImmutableArray<ICachedType>.Empty;
-        return _alsoRegisterTypes;
+        _optionalAlsoRegisterTypes = bOptional != null ? bOptional.DrainToImmutable() : ImmutableArray<ICachedType>.Empty;
+
+        static bool IsAlso( ReadOnlySpan<char> name, string prefix )
+        {
+            return name.StartsWith( prefix, StringComparison.Ordinal )
+                   && int.TryParse( name.Slice( prefix.Length ), System.Globalization.CultureInfo.InvariantCulture, out int count )
+                   && count is > 0 and < 9;
+        }
+
+        void Add( ref ImmutableArray<ICachedType>.Builder? b, Type t )
+        {
+            b ??= ImmutableArray.CreateBuilder<ICachedType>();
+            foreach( var also in t.GetGenericArguments() )
+            {
+                b.Add( _cache.Get( also ) );
+            }
+        }
     }
 
     public IReadOnlySet<ICachedType> ConcreteGeneralizations => _concreteGeneralizations ??= ComputeConcreteGeneralizations();

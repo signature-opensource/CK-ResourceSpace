@@ -339,12 +339,14 @@ sealed partial class CoreCollector : IResPackageDescriptorRegistrar
         if( success )
         {
             // First, we must handle the AlsoRegisterTypes of non optional packages
-            // that are not already regsitered.
+            // that are not already registered.
             // We do this here (in the Close) to let regular registrations "win" over registrations from
             // the AlsoRegisterTypes.
-            foreach( ResPackageDescriptor p in _packages )
+            // A package that this registers (or that is no more optional) is appended to the _packages: the index loop
+            // handles its own AlsoRegisterTypes.
+            for( int i = 0; i < _packages.Count; i++ )
             {
-                success &= EnsureAlsoRegistrations( monitor, p );
+                success &= EnsureAlsoRegistrations( monitor, _packages[i] );
             }
         }
         if( success )
@@ -459,6 +461,14 @@ sealed partial class CoreCollector : IResPackageDescriptorRegistrar
                     monitor.Debug( $"Also registering '{also}' because of [AlsoRegisterType<{also.Name}>] on '{p.Type}'." );
                     success &= this.RegisterPackage( monitor, also, isOptional: false ) != null;
                 }
+            }
+            // An optional also type is registered with its own optionality and is never promoted by this reference: an
+            // opt-in type stays optional until something requires it.
+            foreach( var also in p.Type.OptionalAlsoRegisterTypes )
+            {
+                if( !IsCompatible( also ) || _packageIndex.ContainsKey( also ) ) continue;
+                monitor.Debug( $"Also registering '{also}' with its own optionality because of [OptionalAlsoRegisterType<{also.Name}>] on '{p.Type}'." );
+                success &= this.RegisterPackage( monitor, also, isOptional: null ) != null;
             }
         }
         return success;

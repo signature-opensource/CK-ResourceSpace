@@ -15,6 +15,7 @@ namespace CK.Setup;
 public sealed class AppConfiguration
 {
     readonly HashSet<string> _compileKeys;
+    readonly HashSet<string> _compileValues;
     readonly HashSet<string> _declarationKeys;
     readonly Dictionary<string, string> _projectedSections;
     readonly Dictionary<string, string> _projectedValues;
@@ -50,6 +51,7 @@ public sealed class AppConfiguration
         BinPathConfiguration = binPathConfiguration;
         Aspects = new AppAspects( configuration.TryGetSection( "Aspects" ) );
         _compileKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        _compileValues = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _secretKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _perDeploymentKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _perDeploymentPartyKeys = new HashSet<(string, string)>( KindPathComparer.Instance );
@@ -99,9 +101,9 @@ public sealed class AppConfiguration
     /// <summary>
     /// Gets or sets the configurable types of this App (the types of its packages that have a configurable name: aspects,
     /// party features, client features, options...). The builder sets them from the type group of the App before the
-    /// contributors run: a contributor finds the type of a section by its name, and its models
-    /// (<c>[Configuration&lt;TModel&gt;]</c>, <c>[CompileConfiguration&lt;TModel&gt;]</c>). Empty by default (the tests of
-    /// the contributors set what they need).
+    /// contributors run: a contributor finds the type of a section by its name, and its model (designated by its
+    /// constructor: <c>ConfigurationOwner</c> of CK.ConfigurationModel). Empty by default (the tests of the contributors
+    /// set what they need).
     /// </summary>
     public IReadOnlyCollection<Type> ConfigurableTypes { get; set; } = [];
 
@@ -116,6 +118,24 @@ public sealed class AppConfiguration
         Throw.CheckNotNullOrWhiteSpaceArgument( path );
         _compileKeys.Add( path );
     }
+
+    /// <summary>
+    /// Declares a <see cref="ConfigurationLevel.Compile"/> value of a model (a <see cref="CompileAttribute"/> property):
+    /// a compile time key (see <see cref="AddCompileKey(string)"/>) that is also burnt: its values are written in the
+    /// <see cref="BinPathConfiguration.CompiledValues"/>, the run time reads them from the generated code (where it reads
+    /// the rest of its model, the host's configuration).
+    /// </summary>
+    /// <param name="path">The path of the value, relative to <see cref="Configuration"/> (with ':' separators).</param>
+    public void AddCompileValue( string path )
+    {
+        AddCompileKey( path );
+        _compileValues.Add( path );
+    }
+
+    /// <summary>
+    /// Gets the compile time values declared by <see cref="AddCompileValue(string)"/> (they are also <see cref="CompileKeys"/>).
+    /// </summary>
+    public IReadOnlyCollection<string> CompileValues => _compileValues;
 
     /// <summary>
     /// Declares a declaration key: a section whose presence declares something (a feature of a client for instance). When

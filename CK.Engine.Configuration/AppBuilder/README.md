@@ -63,7 +63,8 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
 - **The keys are case insensitive** (it is a configuration): a duplicate key (`Local` and `local`) is an error. The
   order of the Apps means nothing: the engine receives them sorted by name.
 - **The host's `appsettings.json` is a projection of its App, its run time keys only:** its content without the
-  compile time keys (the ones above, and the ones the contributors declare: `AppConfiguration.AddCompileKey`), the keys
+  compile time keys (the ones above, and the ones the contributors declare: `AppConfiguration.AddCompileKey` and the
+  burnt `AppConfiguration.AddCompileValue`), the keys
   that the contributors project in a section moved in it (the keys of the party in `"CK-AppIdentity"`). It is
   generated (its first line says so) and written only when it changes: edit the `ckonf.json`, not the projection.
 - **The host's `architecture.md` describes the App from its content,** with its compile time choices: its projects,
@@ -314,7 +315,9 @@ Then it receives an `AppBuilderContext`:
   its projects, its `Configuration` section, its `Aspects`, its engine `BinPathConfiguration`) and the AppContext
   `context.Aspects`, and completes the `context.EngineConfiguration` (what it deduces from the Apps; the aspects have
   been applied before).
-  - `AppConfiguration.AddCompileKey( path )` keeps a key out of the projection.
+  - `AppConfiguration.AddCompileKey( path )` keeps a key out of the projection (what only the build reads: a type set).
+  - `AppConfiguration.AddCompileValue( path )` declares a `[Compile]` value of a model: kept out of the projection and
+    burnt (`BinPathConfiguration.CompiledValues`, a secret by its handle): the run time reads it from the generated code.
   - `AppConfiguration.AddDeclarationKey( path )` keeps a declaration: a section (a feature of a client) that the
     projection empties (all its keys are compile time keys) is written as `true`.
   - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a party's, a client's:
