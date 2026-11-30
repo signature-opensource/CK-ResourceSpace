@@ -96,19 +96,28 @@ public sealed partial class AppContextConfiguration
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
+    /// <summary>
+    /// The key of the singletons in an App: <c>"Singletons:X"</c> is the section of the singleton "X" (see
+    /// <see cref="ConfigurationSectionAttribute"/>), projected to the root key <c>"X"</c> of the host's "appsettings.json".
+    /// </summary>
+    public const string SingletonsKey = "Singletons";
+
     readonly NormalizedPath _builderFolder;
+    readonly ImmutableConfigurationSection _configuration;
     readonly IReadOnlyList<JsonObject> _appNodes;
     readonly IReadOnlyList<AppConfiguration> _apps;
     readonly AppAspects _aspects;
     readonly IReadOnlyList<ConfigurationLockEntry> _builderLocks;
 
     AppContextConfiguration( NormalizedPath builderFolder,
+                             ImmutableConfigurationSection configuration,
                              IReadOnlyList<JsonObject> appNodes,
                              IReadOnlyList<AppConfiguration> apps,
                              AppAspects aspects,
                              IReadOnlyList<ConfigurationLockEntry> builderLocks )
     {
         _builderFolder = builderFolder;
+        _configuration = configuration;
         _appNodes = appNodes;
         _apps = apps;
         _aspects = aspects;
@@ -116,9 +125,57 @@ public sealed partial class AppContextConfiguration
     }
 
     /// <summary>
+    /// Gets the configuration of the AppContext: the root section (<c>"ckonf"</c>) of the "ckonf.json" as the Builder read
+    /// it (its <c>"$LOCK"</c> removed; the projection of the central configuration, or of a deployment's merged one, has
+    /// no <c>"$PER_DEPLOYMENT"</c> marker). The engine receives it: each App finds its section in it
+    /// (<see cref="FindAppSection(ImmutableConfigurationSection, string)"/>).
+    /// </summary>
+    public ImmutableConfigurationSection Configuration => _configuration;
+
+    /// <summary>
     /// Gets the Apps, sorted by name.
     /// </summary>
     public IReadOnlyList<AppConfiguration> Apps => _apps;
+
+    /// <summary>
+    /// Gets the name of the engine BinPath of an App: the name of its ".App" project (its <c>"AppProject"</c>, by default
+    /// <c>"../{App name without '$'}.App"</c>) without ".App".
+    /// </summary>
+    /// <param name="appName">The App name ("$Jobs", "Customers.$Acme").</param>
+    /// <param name="appProject">The <c>"AppProject"</c> of the App, null for the convention.</param>
+    /// <returns>The BinPath name.</returns>
+    public static string GetBinPathName( string appName, string? appProject )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( appName );
+        var project = new NormalizedPath( appProject ?? $"../{CkonfReader.BareProjectName( appName )}.App" ).LastPart;
+        return project.EndsWith( ".App", StringComparison.OrdinalIgnoreCase ) ? project[..^4] : project;
+    }
+
+    /// <summary>
+    /// Finds the section of the App of an engine BinPath in the configuration of an AppContext (see <see cref="Configuration"/>):
+    /// <c>"App"</c> for the single App of the AppContext, otherwise the item of <c>"Apps"</c> whose BinPath has this name
+    /// (see <see cref="GetBinPathName(string, string?)"/>).
+    /// </summary>
+    /// <param name="appContext">The configuration of the AppContext.</param>
+    /// <param name="binPathName">The name of the BinPath.</param>
+    /// <returns>The section of the App, null when no App has this BinPath.</returns>
+    public static ImmutableConfigurationSection? FindAppSection( ImmutableConfigurationSection appContext, string binPathName )
+    {
+        Throw.CheckNotNullArgument( appContext );
+        Throw.CheckNotNullArgument( binPathName );
+        var single = appContext.TryGetSection( "App" );
+        if( single != null ) return single;
+        foreach( var a in appContext.TryGetSection( "Apps" )?.GetChildren() ?? [] )
+        {
+            var name = a["Name"]?.Trim();
+            if( !string.IsNullOrEmpty( name )
+                && GetBinPathName( name, a["AppProject"] ).Equals( binPathName, StringComparison.OrdinalIgnoreCase ) )
+            {
+                return a;
+            }
+        }
+        return null;
+    }
 
     /// <summary>
     /// Gets the AppContext aspects (the "Aspects" at the root).
@@ -194,7 +251,7 @@ public sealed partial class AppContextConfiguration
                 continue;
             }
             // The BinPath is named after the ".App" project ("Auth3.Jobs"): an App's name has a '$'.
-            var binPathName = appProject.LastPart.EndsWith( ".App", StringComparison.OrdinalIgnoreCase ) ? appProject.LastPart[..^4] : appProject.LastPart;
+            var binPathName = GetBinPathName( name, a["AppProject"] );
             var x = CreateBinPathXml( monitor, binPathName, a, appProject.Combine( msBuildOutputPath ), hostProject );
             if( x == null )
             {
@@ -240,7 +297,7 @@ public sealed partial class AppContextConfiguration
             }
         }
         if( !success ) return null;
-        return new AppContextConfiguration( builderFolder, apps.Select( a => a.Node ).ToArray(), appConfigurations, new AppAspects( aspectsSection ), builderLocks );
+        return new AppContextConfiguration( builderFolder, section, apps.Select( a => a.Node ).ToArray(), appConfigurations, new AppAspects( aspectsSection ), builderLocks );
 
         static bool IsUnder( string path, string prefix ) => path.Equals( prefix, StringComparison.OrdinalIgnoreCase )
                                                               || path.StartsWith( prefix + ":", StringComparison.OrdinalIgnoreCase );
@@ -370,7 +427,7 @@ public sealed partial class AppContextConfiguration
             foreach( var path in a.DeclarationKeys ) KeepDeclaration( node, path.Split( ':' ) );
             // The burnt values are in the generated code, not in the file.
             foreach( var path in a.BurntKeys ) Remove( node, path.Split( ':' ) );
-            if( !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
+            if( !MoveSingletons( monitor, a, node ) || !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
             {
                 success = false;
                 continue;
@@ -439,9 +496,9 @@ public sealed partial class AppContextConfiguration
                     continue;
                 }
                 var parts = path.Split( ':' );
-                if( a.Configuration.TryGetSection( parts[0] ) != null )
+                if( a.Configuration.TryGetSection( parts[0] ) != null || a.Configuration.TryGetSection( $"{SingletonsKey}:{parts[0]}" ) != null )
                 {
-                    monitor.Error( $"The key '{parts[0]}' of {a} is the root section in which '{path}' is projected: it can't be a key of the App." );
+                    monitor.Error( $"The key '{parts[0]}' of {a} is the root section in which '{path}' is projected: it can't be a key of the App (nor a singleton)." );
                     success = false;
                     continue;
                 }
@@ -458,6 +515,36 @@ public sealed partial class AppContextConfiguration
                 o[parts[^1]] = value;
             }
             return success;
+        }
+
+        // The sections of the singletons ("Singletons:X") are the root keys of the host ("X"), after the keys of the App,
+        // in their order. A root key of the App can't be the one of a singleton.
+        static bool MoveSingletons( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
+        {
+            var singletonsKey = node.Select( kv => kv.Key ).FirstOrDefault( k => k.Equals( SingletonsKey, StringComparison.OrdinalIgnoreCase ) );
+            if( singletonsKey == null ) return true;
+            if( node[singletonsKey] is not JsonObject singletons )
+            {
+                monitor.Error( $"\"{a.Configuration.Path}:{singletonsKey}\" must be an object: the singletons are keyed by their section name." );
+                return false;
+            }
+            bool success = true;
+            foreach( var (name, _) in singletons )
+            {
+                if( node.Any( kv => kv.Key.Equals( name, StringComparison.OrdinalIgnoreCase ) ) )
+                {
+                    monitor.Error( $"The key '{name}' of {a} is the root key of the singleton \"{singletonsKey}:{name}\" in its host's configuration: it can't be a key of the App." );
+                    success = false;
+                }
+            }
+            if( !success ) return false;
+            node.Remove( singletonsKey );
+            foreach( var (name, value) in singletons.ToList() )
+            {
+                singletons.Remove( name );
+                node[name] = value;
+            }
+            return true;
         }
 
         // The keys projected in a section are moved in it, in their order in the App. The section can't be a key of the

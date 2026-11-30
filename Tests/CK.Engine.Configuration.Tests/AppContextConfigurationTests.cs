@@ -312,6 +312,96 @@ public class AppContextConfigurationTests
     }
 
     [Test]
+    public void the_singletons_are_root_keys_of_the_host()
+    {
+        var builder = CreateSolution( """
+            {
+              "App": {
+                  "Name": "$Back",
+                  "FullName": "Sample/$Back",
+                  "Singletons": { "CrisExecutionHost": { "ParallelRunnerCount": 4 }, "Globalization": { "ActiveCultures": "fr, en", "Other": 1 } },
+                  "$LOCK": { "Singletons:CrisExecutionHost:ParallelRunnerCount": "Compile" },
+                  "Logging": { "LogLevel": { "Default": "Warning" } }
+              }
+            }
+            """, "Back" );
+        var app = Load( builder, out _ ).ShouldNotBeNull();
+        var back = app.Apps.Single();
+        back.ProjectInSection( "FullName", "CK-AppIdentity" );
+        // The Compile values of a singleton are compile keys (their path is in the App).
+        back.AddCompileValue( "Singletons:Globalization:ActiveCultures" );
+        // A key of a singleton is at the root of the host.
+        back.ToHostPath( "Singletons:CrisExecutionHost:ParallelRunnerCount" ).ShouldBe( "CrisExecutionHost:ParallelRunnerCount" );
+        back.ToHostPath( "FullName" ).ShouldBe( "CK-AppIdentity:FullName" );
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+
+        var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Logging", "CrisExecutionHost", "Globalization"] );
+        projected["CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
+        projected["Globalization:ActiveCultures"].ShouldBeNull( "A Compile value is not projected." );
+        projected["Globalization:Other"].ShouldBe( "1" );
+        projected.TryGetSection( "Singletons" ).ShouldBeNull();
+        // The "$LOCK" are removed from the configuration of the AppContext that the engine receives.
+        app.Configuration.Path.ShouldBe( "ckonf" );
+        app.Configuration["App:Singletons:CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
+        app.Configuration.TryGetSection( "App:$LOCK" ).ShouldBeNull();
+    }
+
+    [TestCase( """{ "App": { "Name": "$Back", "Globalization": {}, "Singletons": { "Globalization": {} } } }""", "is the root key of the singleton" )]
+    [TestCase( """{ "App": { "Name": "$Back", "Singletons": true } }""", "must be an object" )]
+    public void a_singleton_cannot_be_a_key_of_the_App( string ckonf, string expected )
+    {
+        var builder = CreateSolution( ckonf, "Back" );
+        var app = Load( builder, out _ ).ShouldNotBeNull();
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
+        }
+    }
+
+    [Test]
+    public void a_projected_value_cannot_be_in_a_singleton()
+    {
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Singletons": { "SqlServer": {} } } }""", "Back" );
+        var app = Load( builder, out _ ).ShouldNotBeNull();
+        app.Apps[0].ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "is the root section in which 'SqlServer:DefaultDatabaseConnectionString' is projected" ) );
+        }
+    }
+
+    [Test]
+    public void an_App_finds_its_section_by_its_BinPath()
+    {
+        var builder = CreateSolution( """
+            {
+              "Apps": [
+                { "Name": "$Back2", "FullName": "Sample/$Back2" },
+                { "Name": "$Back1", "AppProject": "../Other/Renamed.App", "FullName": "Sample/$Back1" }
+              ]
+            }
+            """, "Back1", "Back2" );
+        Directory.CreateDirectory( builder.RemoveLastPart().Combine( "Other/Renamed.App" ) );
+        var app = Load( builder, out var engine ).ShouldNotBeNull();
+        engine.ShouldNotBeNull().BinPaths.Select( b => b.Name ).ShouldBe( ["Renamed", "Back2"] );
+        foreach( var a in app.Apps )
+        {
+            var found = AppContextConfiguration.FindAppSection( app.Configuration, a.BinPathConfiguration.Name ).ShouldNotBeNull();
+            found.Path.ShouldBe( a.Configuration.Path );
+            found["FullName"].ShouldBe( $"Sample/{a.Name}" );
+        }
+        AppContextConfiguration.FindAppSection( app.Configuration, "Back1" ).ShouldBeNull( "Its .App project is 'Renamed.App'." );
+        AppContextConfiguration.GetBinPathName( "Customers.$Acme", null ).ShouldBe( "Customers.Acme" );
+
+        // The single App of an AppContext is its "App".
+        var single = ImmutableConfigurationSection.CreateFromJson( "ckonf", """{ "App": { "FullName": "Sample/$Back" } }""" );
+        AppContextConfiguration.FindAppSection( single, "Whatever" ).ShouldNotBeNull()["FullName"].ShouldBe( "Sample/$Back" );
+    }
+
+    [Test]
     public void the_CKSetup_xml_brings_the_root_but_no_BinPath()
     {
         var builder = CreateSolution( """{ "App": { "Name": "$Back" } }""", "Back" );

@@ -415,14 +415,16 @@ public sealed class AppConfiguration
 
     /// <summary>
     /// Gets the path of a key of the <see cref="Configuration"/> in the host's configuration: in its section when its
-    /// first segment is projected in one (see <see cref="ProjectInSection(string, string)"/>).
+    /// first segment is projected in one (see <see cref="ProjectInSection(string, string)"/>); at the root for a key of
+    /// a singleton (<c>"Singletons:X:Y"</c> is <c>"X:Y"</c>, see <see cref="AppContextConfiguration.SingletonsKey"/>).
     /// </summary>
     /// <param name="path">The path relative to <see cref="Configuration"/>.</param>
     /// <returns>The path in the host's configuration.</returns>
     public string ToHostPath( string path )
     {
-        var first = path.Split( ':', 2 )[0];
-        return _projectedSections.TryGetValue( first, out var section ) ? $"{section}:{path}" : path;
+        var parts = path.Split( ':', 2 );
+        if( parts.Length == 2 && parts[0].Equals( AppContextConfiguration.SingletonsKey, StringComparison.OrdinalIgnoreCase ) ) return parts[1];
+        return _projectedSections.TryGetValue( parts[0], out var section ) ? $"{section}:{path}" : path;
     }
 
     /// <inheritdoc />

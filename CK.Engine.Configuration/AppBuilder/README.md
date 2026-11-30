@@ -58,6 +58,11 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
 - **The compile time keys of an App:** `Name`, `Types` (an assembly qualified name, or `{ "Name", "Kind" }`),
   `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject`,
   `HostProject` and `Aspects`. The other keys are the configuration of the host.
+- **The singletons of an App** (a type that declares its section with `[ConfigurationSection( "X" )]`) are configured in
+  its `"Singletons"`: `"Singletons": { "X": { ... } }` is projected to the root key `"X"` of the host's
+  `appsettings.json` (`AppContextConfiguration.SingletonsKey`, `AppConfiguration.ToHostPath`: a root key of the App
+  can't be the one of a singleton). A singleton has no activation: it is enabled when its type is in the set of the
+  App, with its defaults when it has no section.
 - **The aspects are compile time,** at the root (the AppContext aspects) and in an App (its aspects), keyed by their
   name (see [The aspects](#the-aspects) below). An aspect key that nothing reads is an error.
 - **The keys are case insensitive** (it is a configuration): a duplicate key (`Local` and `local`) is an error. The
@@ -76,6 +81,10 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
   instances); CK.AppDeployment publishes it with the host.
 - **A `CKSetup.xml` may complete it** with the aspects that are not deduced yet and the global options of the engine,
   but no BinPath.
+- **The engine receives it:** `AppContextConfiguration.Configuration` is the root section of the `ckonf.json` as the
+  Builder read it (its `"$LOCK"` removed), given to the engine run. Each App of the run finds its section in it by the
+  name of its BinPath (`AppContextConfiguration.FindAppSection`): `"App"` for the single App, otherwise the item of
+  `"Apps"` whose `.App` project names the BinPath (`AppContextConfiguration.GetBinPathName`).
 
 ## The central configuration
 
@@ -208,7 +217,8 @@ The Builder finds them in the type sets of the Apps, before the contributors run
 
 - **The types drive, the sections configure:** an aspect is present when it is a member of the set of an App (its
   activation `ByDefault` or `Required`) or when its key is declared (`Optional`), unless its key is `false` (an error
-  for a `Required` one). Its key never brings its type in.
+  for a `Required` one). Its key never brings its type in. This presence rule is `ConfigurableTypePresence`, shared by
+  the Builder and the engine (a singleton follows it as a `Required` type).
 - **The aspect declares its data:** it has one public constructor whose optional parameters are its section (a plain
   `IConfiguration`, null for a bare `true` or when its activation makes it present) and its options (below); it reads
   its settings and throws on an invalid value.
