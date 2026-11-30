@@ -50,7 +50,6 @@ public sealed class AppConfiguration
         HostProjectPath = hostProjectPath;
         Configuration = configuration;
         BinPathConfiguration = binPathConfiguration;
-        Aspects = new AppAspects( configuration.TryGetSection( "Aspects" ) );
         _compileKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _compileValues = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _secretKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -90,18 +89,13 @@ public sealed class AppConfiguration
     public ImmutableConfigurationSection Configuration { get; }
 
     /// <summary>
-    /// Gets the aspects of this App ("Apps:{Name}:Aspects").
-    /// </summary>
-    public AppAspects Aspects { get; }
-
-    /// <summary>
     /// Gets the engine configuration of this App (the engine's BinPath).
     /// </summary>
     public BinPathConfiguration BinPathConfiguration { get; }
 
     /// <summary>
-    /// Gets or sets the configurable types of this App (the types of its packages that have a configurable name: aspects,
-    /// party features, client features, options...). The builder sets them from the type group of the App before the
+    /// Gets or sets the configurable types of this App (the types of its packages that have a configurable name:
+    /// AppContext aspects, party features, client features, options...). The builder sets them from the type group of the App before the
     /// contributors run: a contributor finds the type of a section by its name, and its model (designated by its
     /// constructor: <c>ConfigurationOwner</c> of CK.ConfigurationModel). Empty by default (the tests of the contributors
     /// set what they need).

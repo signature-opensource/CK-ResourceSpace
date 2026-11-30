@@ -82,7 +82,6 @@ public class AppContextConfigurationTests
               "App": {
                   "Name": "$Front",
                   "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ],
-                  "Aspects": { "Globalization": { "ActiveCultures": "fr" } },
                   "FullName": "Sample/$Front",
                   "Local": { "PartyClient": { "App": { "Type": "TypeScript", "Kind": "DefaultApp", "StaticFiles": { "AssetsMaxAge": "01:00:00" } } } },
                   "ConnectionStrings": { "Db": "Server=.;Database=Sample;Trust='yes'" }
@@ -103,9 +102,6 @@ public class AppContextConfigurationTests
         text.ShouldNotContain( "\"Name\"" );
         text.ShouldNotContain( "\"Type\"" );
         text.ShouldNotContain( "DefaultApp" );
-        // The aspects are compile time.
-        text.ShouldNotContain( "Aspects" );
-        text.ShouldNotContain( "ActiveCultures" );
         text.ShouldContain( "\"AssetsMaxAge\": \"01:00:00\"" );
         // No escaping of the quotes in the values.
         text.ShouldContain( "Trust='yes'" );
@@ -220,22 +216,20 @@ public class AppContextConfigurationTests
     {
         var builder = CreateSolution( """
             {
-              "Aspects": { "SqlServer": { "DefaultDatabaseConnectionString": "..." } },
-              "App": { "Name": "$Back", "Aspects": { "Globalization": { "ActiveCultures": "fr" }, "Unknown": {} } }
+              "Aspects": { "SqlServer": { "DefaultDatabaseConnectionString": "..." }, "Unknown": {} },
+              "App": { "Name": "$Back" }
             }
             """, "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
-        // A contributor reads the "Globalization" aspect.
-        app.Apps[0].Aspects.TryGetAspect( "globalization" ).ShouldNotBeNull()["ActiveCultures"].ShouldBe( "fr" );
+        // The Builder reads the "SqlServer" aspect.
+        app.Aspects.TryGetAspect( "sqlserver" ).ShouldNotBeNull()["DefaultDatabaseConnectionString"].ShouldBe( "..." );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             app.CheckAspectsHandled( TestHelper.Monitor ).ShouldBeFalse();
-            texts.Count( t => t.Contains( "No package handles the aspect" ) ).ShouldBe( 2 );
-            texts.ShouldContain( t => t.Contains( "\"ckonf:Aspects:SqlServer\"" ) );
-            texts.ShouldContain( t => t.Contains( "\"ckonf:App:Aspects:Unknown\"" ) );
+            texts.Count( t => t.Contains( "No package handles the aspect" ) ).ShouldBe( 1 );
+            texts.ShouldContain( t => t.Contains( "\"ckonf:Aspects:Unknown\"" ) );
         }
-        app.Aspects.TryGetAspect( "SqlServer" ).ShouldNotBeNull();
-        app.Apps[0].Aspects.TryGetAspect( "Unknown" ).ShouldNotBeNull();
+        app.Aspects.TryGetAspect( "Unknown" ).ShouldNotBeNull();
         app.CheckAspectsHandled( TestHelper.Monitor ).ShouldBeTrue();
     }
 
@@ -299,7 +293,6 @@ public class AppContextConfigurationTests
     [TestCase( """{ "Other": 1, "App": { "Name": "$Back" } }""", "Unknown key 'Other'" )]
     [TestCase( """{ "ProjectCompileKeys": true, "App": { "Name": "$Back" } }""", "Unknown key 'ProjectCompileKeys'" )]
     [TestCase( """{ "Aspects": "SqlServer", "App": { "Name": "$Back" } }""", "\"Aspects\" in" )]
-    [TestCase( """{ "App": { "Name": "$Back", "Aspects": "Globalization" } }""", "\"ckonf:App:Aspects\" must be an object" )]
     public void invalid_configurations_are_errors( string ckonf, string expected )
     {
         var builder = CreateSolution( ckonf, "Back" );

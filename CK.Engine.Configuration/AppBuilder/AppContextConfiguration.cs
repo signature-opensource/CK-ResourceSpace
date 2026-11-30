@@ -88,7 +88,7 @@ public sealed partial class AppContextConfiguration
 
     // The compile time keys of an App (not projected).
     static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "Assemblies",
-                                         "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles", "Aspects"];
+                                         "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles"];
 
     static readonly JsonSerializerOptions _writeOptions = new JsonSerializerOptions
     {
@@ -236,12 +236,6 @@ public sealed partial class AppContextConfiguration
         var xBinPaths = new XElement( EngineConfiguration.xBinPaths );
         foreach( var (name, a, node) in declaredApps.OrderBy( a => a.Name, StringComparer.OrdinalIgnoreCase ) )
         {
-            if( a["Aspects"] != null )
-            {
-                monitor.Error( $"\"{a.Path}:Aspects\" must be an object: the aspects are keyed by their name." );
-                success = false;
-                continue;
-            }
             var bare = CkonfReader.BareProjectName( name );
             var appProject = ResolveProject( monitor, builderFolder, solutionFolder, name, a, "AppProject", $"{bare}.App" );
             var hostProject = ResolveProject( monitor, builderFolder, solutionFolder, name, a, "HostProject", $"{bare}.Host" );
@@ -304,14 +298,14 @@ public sealed partial class AppContextConfiguration
     }
 
     /// <summary>
-    /// Checks that every aspect key (of the AppContext and of each App) names an aspect that the Builder applied.
+    /// Checks that every aspect key of the AppContext names an aspect that the Builder applied.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <returns>True on success, false on error.</returns>
     public bool CheckAspectsHandled( IActivityMonitor monitor )
     {
         bool success = true;
-        foreach( var a in _aspects.UnhandledAspects.Concat( _apps.SelectMany( a => a.Aspects.UnhandledAspects ) ) )
+        foreach( var a in _aspects.UnhandledAspects )
         {
             monitor.Error( $"No package handles the aspect \"{a.Path}\" (a missing package reference in the Builder?)." );
             success = false;

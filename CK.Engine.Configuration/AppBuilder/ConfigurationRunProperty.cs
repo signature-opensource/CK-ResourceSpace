@@ -9,7 +9,8 @@ namespace CK.Setup;
 /// <summary>
 /// A property that its code can change while the application runs (<see cref="ConfigurationLevel.Run"/>): a value of
 /// the section of an App singleton (<see cref="ConfigurationSectionAttribute"/>). The App builder declares them (a
-/// <c>"$LOCK"</c> can restrict them), the engine of the dynamic configuration generates their accessors.
+/// <c>"$LOCK"</c> can restrict them, at their <see cref="ConfigurationPath"/>), the engine of the dynamic configuration
+/// generates their accessors (by their <see cref="Path"/>).
 /// </summary>
 public sealed class ConfigurationRunProperty
 {
@@ -18,6 +19,7 @@ public sealed class ConfigurationRunProperty
         Owner = owner;
         Chain = chain;
         Path = $"{section}:{string.Join( ':', chain.Select( p => p.Name ) )}";
+        ConfigurationPath = $"{AppContextConfiguration.SingletonsKey}:{Path}";
     }
 
     /// <summary>
@@ -31,9 +33,17 @@ public sealed class ConfigurationRunProperty
     public IReadOnlyList<PropertyInfo> Chain { get; }
 
     /// <summary>
-    /// Gets the path of the value: the section, then the names of the <see cref="Chain"/> (':' separated).
+    /// Gets the path of the value in the host's configuration (the run time path): the section, then the names of the
+    /// <see cref="Chain"/> (':' separated): <c>"CrisExecutionHost:ParallelRunnerCount"</c>.
     /// </summary>
     public string Path { get; }
+
+    /// <summary>
+    /// Gets the path of the value in the App of the "ckonf.json" (relative to <see cref="AppConfiguration.Configuration"/>):
+    /// the <see cref="Path"/> in the <c>"Singletons"</c> of the App (<see cref="AppContextConfiguration.SingletonsKey"/>):
+    /// <c>"Singletons:CrisExecutionHost:ParallelRunnerCount"</c>.
+    /// </summary>
+    public string ConfigurationPath { get; }
 
     /// <summary>
     /// Gets the type of the value.
@@ -76,7 +86,7 @@ public sealed class ConfigurationRunProperty
         if( section == null ) return true;
         if( string.IsNullOrWhiteSpace( section ) || section.Contains( ':' ) )
         {
-            monitor.Error( $"Invalid [ConfigurationSection( \"{section}\" )] on '{owner.ToCSharpName()}': a section is a root key of the App." );
+            monitor.Error( $"Invalid [ConfigurationSection( \"{section}\" )] on '{owner.ToCSharpName()}': a section is a key of the \"{AppContextConfiguration.SingletonsKey}\" of the App." );
             return false;
         }
         return Collect( monitor, owner, section, owner, [], properties );

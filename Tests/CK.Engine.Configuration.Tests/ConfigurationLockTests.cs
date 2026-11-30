@@ -299,22 +299,24 @@ public class ConfigurationLockTests
     public void the_run_properties_of_a_section_and_their_restrictions()
     {
         ConfigurationRunProperty.TryCollect( TestHelper.Monitor, typeof( FakeHost ), out var properties ).ShouldBeTrue();
+        // The path in the host's configuration (the run time one), and the one in the "Singletons" of the App.
         properties.Select( p => p.Path ).ShouldBe( ["Host:RunnerCount", "Host:Options:Delay"] );
+        properties.Select( p => p.ConfigurationPath ).ShouldBe( ["Singletons:Host:RunnerCount", "Singletons:Host:Options:Delay"] );
         properties[1].ValueType.ShouldBe( typeof( TimeSpan ) );
 
         var app = Load( """
             {
               "App": {
-                "Host": { "RunnerCount": 3, "Options": { "Delay": "00:00:05" } },
-                "$LOCK": { "Host:Options:Delay": "Init" }
+                "Singletons": { "Host": { "RunnerCount": 3, "Options": { "Delay": "00:00:05" } } },
+                "$LOCK": { "Singletons:Host:Options:Delay": "Init" }
               }
             }
             """ );
         var front = app.Apps.Single();
-        front.DeclareInitSection( "Host" );
-        foreach( var p in properties ) front.DeclareRunValue( p.Path );
+        front.DeclareInitSection( "Singletons:Host" );
+        foreach( var p in properties ) front.DeclareRunValue( p.ConfigurationPath );
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
-        // Restricted to Init: the dynamic configuration doesn't change it.
+        // Restricted to Init: the dynamic configuration doesn't change it (its path in the host).
         front.BinPathConfiguration.LockedRunValues.ShouldBe( ["Host:Options:Delay"] );
         front.BinPathConfiguration.CompiledValues.ShouldBeEmpty();
 
@@ -322,14 +324,14 @@ public class ConfigurationLockTests
         var other = Load( """
             {
               "App": {
-                "Host": { "RunnerCount": 3 },
-                "$LOCK": { "Host:RunnerCount": "Run", "Host:Options:Delay": "Compile" }
+                "Singletons": { "Host": { "RunnerCount": 3 } },
+                "$LOCK": { "Singletons:Host:RunnerCount": "Run", "Singletons:Host:Options:Delay": "Compile" }
               }
             }
             """ );
         var o = other.Apps.Single();
-        o.DeclareInitSection( "Host" );
-        foreach( var p in properties ) o.DeclareRunValue( p.Path );
+        o.DeclareInitSection( "Singletons:Host" );
+        foreach( var p in properties ) o.DeclareRunValue( p.ConfigurationPath );
         other.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
         o.BinPathConfiguration.LockedRunValues.ShouldBe( ["Host:Options:Delay"] );
         o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Host:Options:Delay", null );

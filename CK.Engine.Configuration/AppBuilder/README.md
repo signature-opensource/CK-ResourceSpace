@@ -19,8 +19,8 @@ with the configuration of its host, and the aspects. An AppContext usually has o
   "App": {
     // Optional: the party of the AppContext ("Front.Builder" builds the App "$Front").
     "Name": "$Front",
-    // The aspects of this App.
-    "Aspects": { "Globalization": { "ActiveCultures": "fr, en" } },
+    // The singletons of this App.
+    "Singletons": { "Globalization": { "ActiveCultures": "fr, en" } },
     "FullName": "Sample/Auth3/$Front/#Dev",
     "Local": { ... },
     "CK-Monitoring": { ... }
@@ -56,15 +56,16 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
   (relative to the `ckonf.json` folder) depart from this convention: the projection of a central configuration always
   writes them. A path that leaves the solution's folder is an error.
 - **The compile time keys of an App:** `Name`, `Types` (an assembly qualified name, or `{ "Name", "Kind" }`),
-  `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject`,
-  `HostProject` and `Aspects`. The other keys are the configuration of the host.
+  `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject` and
+  `HostProject`. The other keys are the configuration of the host.
 - **The singletons of an App** (a type that declares its section with `[ConfigurationSection( "X" )]`) are configured in
   its `"Singletons"`: `"Singletons": { "X": { ... } }` is projected to the root key `"X"` of the host's
   `appsettings.json` (`AppContextConfiguration.SingletonsKey`, `AppConfiguration.ToHostPath`: a root key of the App
   can't be the one of a singleton). A singleton has no activation: it is enabled when its type is in the set of the
-  App, with its defaults when it has no section.
-- **The aspects are compile time,** at the root (the AppContext aspects) and in an App (its aspects), keyed by their
-  name (see [The aspects](#the-aspects) below). An aspect key that nothing reads is an error.
+  App, with its defaults when it has no section. The `[Compile]` values of its model are burnt by the Builder (never
+  projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
+- **The AppContext aspects are compile time,** at the root, keyed by their name (see [The aspects](#the-aspects)
+  below). An aspect key that nothing reads is an error.
 - **The keys are case insensitive** (it is a configuration): a duplicate key (`Local` and `local`) is an error. The
   order of the Apps means nothing: the engine receives them sorted by name.
 - **The host's `appsettings.json` is a projection of its App, its run time keys only:** its content without the
@@ -210,10 +211,9 @@ Deployment/
 ## The aspects
 
 An aspect is a configurable type of a model, declared with CK.AppBuilder.Abstractions: a package (a concrete
-`IResourceGroup`) decorated with
-`[AppContextAspect( "Name", TypeActivation.X )]` (an AppContext aspect, `IAppContextAspect`: one per engine run, at the root
-`"Aspects"`) or `[AppAspect( "Name", TypeActivation.X )]` (an App aspect, `IAppAspect`: in the `"Aspects"` of an App).
-The Builder finds them in the type sets of the Apps, before the contributors run:
+`IResourceGroup`) decorated with `[AppContextAspect( "Name", TypeActivation.X )]` (an AppContext aspect,
+`IAppContextAspect`: one per engine run, in the `"Aspects"` at the root). An App has no aspects: what an App configures
+is its singletons (above). The Builder finds the aspects in the type sets of the Apps, before the contributors run:
 
 - **The types drive, the sections configure:** an aspect is present when it is a member of the set of an App (its
   activation `ByDefault` or `Required`) or when its key is declared (`Optional`), unless its key is `false` (an error
@@ -222,17 +222,16 @@ The Builder finds them in the type sets of the Apps, before the contributors run
 - **The aspect declares its data:** it has one public constructor whose optional parameters are its section (a plain
   `IConfiguration`, null for a bare `true` or when its activation makes it present) and its options (below); it reads
   its settings and throws on an invalid value.
-- **An aspect has options:** an `IAppAspectOption<TAspect>` decorated with `[AppAspectOption( "Name", TypeActivation.X )]`
-  (or an `IAppContextAspectOption<TAspect>` with `[AppContextAspectOption]`) is configured in the section of its aspect
-  by its name, like the options of the party features: a section or `true` enables it, `false` disables it, nothing
-  is its activation (`ConfigurationOptionSelector` of CK.Configuration). The Builder orders the options of the aspect
-  (the topology attributes between options, `ConfigurableOptions` of CK.ResourceSpace), selects and creates them (one
-  public constructor, with its optional `IConfiguration` section), then gives them to the aspect's constructor: its
-  `IReadOnlyList<IAppAspectOption<TAspect>>` parameter (an option of a base aspect applies to the derived ones).
-- **It applies itself:** it implements `IAppContextAspectApply` or `IAppAspectApply` (here: `IAppContextAspect` and
-  `IAppAspect` are markers, their `Apply` works on the AppContext's model). `IAppContextAspectApply.Apply( monitor, context,
-  apps )` (the Apps whose set contains it) or `IAppAspectApply.Apply( monitor, context, app )` ensures and configures its engine aspect configurations and projects its
-  run time settings in the hosts: `AppConfiguration.ProjectValue( path, value )` writes a value in a root section of
+- **An aspect has options:** an `IAppContextAspectOption<TAspect>` decorated with
+  `[AppContextAspectOption( "Name", TypeActivation.X )]` is configured in the section of its aspect by its name, like
+  the options of the party features: a section or `true` enables it, `false` disables it, nothing is its activation
+  (`ConfigurationOptionSelector` of CK.Configuration). The Builder orders the options of the aspect (the topology
+  attributes between options, `ConfigurableOptions` of CK.ResourceSpace), selects and creates them (one public
+  constructor, with its optional `IConfiguration` section), then gives them to the aspect's constructor: its
+  `IReadOnlyList<IAppContextAspectOption<TAspect>>` parameter (an option of a base aspect applies to the derived ones).
+- **It applies itself:** it implements `IAppContextAspectApply` (here: `IAppContextAspect` is a marker, its `Apply`
+  works on the AppContext's model). `IAppContextAspectApply.Apply( monitor, context, apps )` (the Apps whose set
+  contains it) ensures and configures its engine aspect configurations and projects its run time settings in the hosts: `AppConfiguration.ProjectValue( path, value )` writes a value in a root section of
   the host's `appsettings.json` (that can't be a key of the App).
 
 The "SqlServer" aspect (`SqlServerAspect`, CK.SqlServer.Setup.Model) is an AppContext aspect: its
@@ -331,7 +330,7 @@ The engines deduce the engine configuration from the `ckonf.json`: they declare 
 Then it receives an `AppBuilderContext`:
 
 - `IAppBuilderContributor.Contribute( monitor, context )` reads the `context.Apps` (an `AppConfiguration`: its name,
-  its projects, its `Configuration` section, its `Aspects`, its engine `BinPathConfiguration`) and the AppContext
+  its projects, its `Configuration` section, its engine `BinPathConfiguration`) and the AppContext
   `context.Aspects`, and completes the `context.EngineConfiguration` (what it deduces from the Apps; the aspects have
   been applied before).
   - `AppConfiguration.AddCompileKey( path )` keeps a key out of the projection (what only the build reads: a type set).

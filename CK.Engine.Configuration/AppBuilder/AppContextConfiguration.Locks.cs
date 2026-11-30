@@ -312,13 +312,12 @@ public sealed partial class AppContextConfiguration
             if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( _app.ToHostPath( Combine( objectPath, pattern.Text ) ) );
         }
 
-        // Returns true when the value is an Init value of the host (not a compile key nor an aspect's value).
+        // Returns true when the value is an Init value of the host (not a compile key).
         bool Record( string path, ConfigurationLevel level, string? value, SecretHandle? handle, bool isRequired, string source )
         {
             ConfigurationLevel capability;
             bool isInit = false;
             if( IsCompileKey( path ) ) capability = ConfigurationLevel.Compile;
-            else if( IsUnder( path, "Aspects" ) ) capability = ConfigurationLevel.Init;
             else if( _app.RunValues.Contains( path ) )
             {
                 capability = ConfigurationLevel.Run;
