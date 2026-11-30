@@ -134,7 +134,7 @@ public class ConfigurationSecretTests
         var production = root.AppendPart( CentralDeployment.FolderName ).AppendPart( "#Production" );
         Directory.CreateDirectory( production );
         File.WriteAllText( production.AppendPart( CentralConfiguration.FileName ), "{}" );
-        const string centralText = """{ "Domain": "Sample" }""";
+        const string centralText = """{ "Domain": "Sample/Auth3", "AppContexts": { "Back": { "RootPath": "Back", "App": {} } } }""";
         File.WriteAllText( root.AppendPart( CentralConfiguration.FileName ), centralText );
         var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( CentralConfiguration.FileName ), centralText ).ShouldNotBeNull();
         CentralDeployment.TryLoad( TestHelper.Monitor, central, out var deployments ).ShouldBeTrue();
