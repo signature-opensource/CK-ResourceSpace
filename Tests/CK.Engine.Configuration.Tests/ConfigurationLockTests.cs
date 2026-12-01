@@ -339,8 +339,7 @@ public class ConfigurationLockTests
 
     // A singleton that is its own model: its properties have any level.
     [ConfigurationSection( "SelfModel" )]
-    [ConfigurationModel]
-    public sealed class FakeSelfModel
+    public sealed class FakeSelfModel : IConfigurationModel
     {
         [Compile]
         public string? Built { get; init; }

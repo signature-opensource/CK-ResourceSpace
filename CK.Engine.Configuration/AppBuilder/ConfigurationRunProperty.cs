@@ -74,7 +74,7 @@ public sealed class ConfigurationRunProperty
     /// Collects the run properties of a type that declares a section: its properties decorated with
     /// <see cref="RunAttribute"/> and, through a decorated property
     /// whose type is a class, the ones of this class. Another level is an error, except on a singleton that is its own
-    /// model (a <see cref="ConfigurationModelAttribute"/> class: its <see cref="CompileAttribute"/> and
+    /// model (a concrete <see cref="IConfigurationModel"/> class: its <see cref="CompileAttribute"/> and
     /// <see cref="InitAttribute"/> properties are the ones of a model).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -92,7 +92,7 @@ public sealed class ConfigurationRunProperty
             return false;
         }
         // A singleton that is its own model: its properties are the ones of a model, at any level.
-        bool isModel = owner.IsDefined( typeof( ConfigurationModelAttribute ), inherit: false );
+        bool isModel = owner.IsClass && !owner.IsAbstract && typeof( IConfigurationModel ).IsAssignableFrom( owner );
         return Collect( monitor, owner, section, owner, [], properties, isModel );
 
         static bool Collect( IActivityMonitor monitor, Type owner, string section, Type t, List<PropertyInfo> chain, List<ConfigurationRunProperty> properties, bool isModel )
