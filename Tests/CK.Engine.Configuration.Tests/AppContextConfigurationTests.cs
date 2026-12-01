@@ -170,13 +170,12 @@ public class AppContextConfigurationTests
     }
 
     [Test]
-    public void the_values_projected_by_an_aspect_are_root_sections_of_the_host()
+    public void the_values_projected_by_a_contributor_are_root_sections_of_the_host()
     {
         var builder = CreateSolution( """{ "App": { "Name": "$Back", "FullName": "Sample/$Back", "Logging": { "LogLevel": { "Default": "Warning" } } } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps.Single();
         back.ProjectInSection( "FullName", "CK-AppIdentity" );
-        // What the "SqlServer" aspect does.
         back.ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
@@ -209,28 +208,6 @@ public class AppContextConfigurationTests
             app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "is the section in which keys are projected" ) );
         }
-    }
-
-    [Test]
-    public void an_aspect_that_no_contributor_handles_is_an_error()
-    {
-        var builder = CreateSolution( """
-            {
-              "Aspects": { "SqlServer": { "DefaultDatabaseConnectionString": "..." }, "Unknown": {} },
-              "App": { "Name": "$Back" }
-            }
-            """, "Back" );
-        var app = Load( builder, out _ ).ShouldNotBeNull();
-        // The Builder reads the "SqlServer" aspect.
-        app.Aspects.TryGetAspect( "sqlserver" ).ShouldNotBeNull()["DefaultDatabaseConnectionString"].ShouldBe( "..." );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            app.CheckAspectsHandled( TestHelper.Monitor ).ShouldBeFalse();
-            texts.Count( t => t.Contains( "No package handles the aspect" ) ).ShouldBe( 1 );
-            texts.ShouldContain( t => t.Contains( "\"ckonf:Aspects:Unknown\"" ) );
-        }
-        app.Aspects.TryGetAspect( "Unknown" ).ShouldNotBeNull();
-        app.CheckAspectsHandled( TestHelper.Monitor ).ShouldBeTrue();
     }
 
     [Test]
@@ -292,7 +269,7 @@ public class AppContextConfigurationTests
     [TestCase( """{ "App": { "Name": "$Back", "name": "Back" } }""", "Duplicate key 'App:name'" )]
     [TestCase( """{ "Other": 1, "App": { "Name": "$Back" } }""", "Unknown key 'Other'" )]
     [TestCase( """{ "ProjectCompileKeys": true, "App": { "Name": "$Back" } }""", "Unknown key 'ProjectCompileKeys'" )]
-    [TestCase( """{ "Aspects": "SqlServer", "App": { "Name": "$Back" } }""", "\"Aspects\" in" )]
+    [TestCase( """{ "Aspects": { "SqlServer": {} }, "App": { "Name": "$Back" } }""", "Unknown key 'Aspects'" )]
     public void invalid_configurations_are_errors( string ckonf, string expected )
     {
         var builder = CreateSolution( ckonf, "Back" );

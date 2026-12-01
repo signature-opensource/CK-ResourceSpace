@@ -12,8 +12,8 @@ namespace CK.Setup;
 /// <summary>
 /// The central configuration of a solution: the optional "ckonf.json" at the root of its repository (its git root).
 /// It holds the domain of the solution ("Domain", "GlobalDomainPrefix": the prefix of the projects of its Apps), its
-/// AppContexts keyed by their name (an AppContext is what one engine run builds: its Apps and its AppContext aspects;
-/// its Builder, "{RootPath}/{Name}.Builder", manages it), the defaults of the Apps ("Defaults:App") and what the
+/// AppContexts keyed by their name (an AppContext is what one engine run builds: its Apps and its configurable real
+/// objects; its Builder, "{RootPath}/{Name}.Builder", manages it), the defaults of the Apps ("Defaults:App") and what the
 /// contributors read ("Links"...: the graph of the parties). The "ckonf.json" of each Builder is a projection of its
 /// AppContext (<see cref="WriteProjection"/>).
 /// The deployments of the solution are overlays of it, in its "Deployment" folder (see <see cref="CentralDeployment"/>):
@@ -26,7 +26,7 @@ namespace CK.Setup;
 ///   "AppContexts": {
 ///     // The Builder is "PrimaryServer/PrimaryServer.Builder", the Apps are "PrimaryServer/Auth3.Auth3.App" (and ".Host")
 ///     // and "PrimaryServer/Auth3.Jobs.App".
-///     "PrimaryServer": { "RootPath": "PrimaryServer", "Aspects": { ... }, "Apps": [ { "Name": "$Auth3", ... }, { "Name": "$Jobs", ... } ] },
+///     "PrimaryServer": { "RootPath": "PrimaryServer", "RealObjects": { ... }, "Apps": [ { "Name": "$Auth3", ... }, { "Name": "$Jobs", ... } ] },
 ///     // The Builder is "Worker/Worker.Builder", its single App is "$Worker" ("Worker/Auth3.Worker.App").
 ///     "Worker": { "RootPath": "Worker", "App": { "Local": { ... } } }
 ///   },
@@ -527,8 +527,8 @@ public sealed class CentralConfiguration
 }
 
 /// <summary>
-/// An AppContext of the <see cref="CentralConfiguration"/>: what one engine run builds (its Apps and its AppContext
-/// aspects), managed by its Builder, the "{RootPath}/{Name}.Builder" project.
+/// An AppContext of the <see cref="CentralConfiguration"/>: what one engine run builds (its Apps and its configurable
+/// real objects), managed by its Builder, the "{RootPath}/{Name}.Builder" project.
 /// </summary>
 public sealed class CentralAppContext
 {

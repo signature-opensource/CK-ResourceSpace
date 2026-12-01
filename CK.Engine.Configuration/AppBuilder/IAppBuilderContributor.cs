@@ -6,8 +6,7 @@ namespace CK.Setup;
 
 /// <summary>
 /// A contributor of the CKomposableAppBuilder (CK.AppBuilder), declared by <see cref="AppBuilderContributorAttribute"/>:
-/// it reads the "ckonf.json" of the builder (its <see cref="AppBuilderContext.Apps"/> and the Builder
-/// <see cref="AppBuilderContext.Aspects"/>) and completes the <see cref="AppBuilderContext.EngineConfiguration"/> (the
+/// it reads the "ckonf.json" of the builder (its <see cref="AppBuilderContext.Apps"/>) and completes the <see cref="AppBuilderContext.EngineConfiguration"/> (the
 /// aspects it deduces from the parties, the ones it reads).
 /// <para>
 /// A contributor is ordered like any resource group: its <c>[Requires]</c> and <c>[RequiredBy]</c> (and their

@@ -4,9 +4,9 @@ using Microsoft.Extensions.Configuration;
 namespace CK.Setup;
 
 /// <summary>
-/// The presence rule of a configurable type (an aspect, a singleton...): whether it is enabled, from its key in the
-/// configuration and its <see cref="TypeActivation"/>. It is written once, for the App builder (the aspects) and for the
-/// engine (<c>ReadConfiguration</c> of the scopes of the run):
+/// The presence rule of a configurable type (a feature, an option, a singleton...): whether it is enabled, from its key
+/// in the configuration and its <see cref="TypeActivation"/>. It is written once, for the App builder and for the engine
+/// (<c>ReadConfiguration</c> of the scopes of the run):
 /// <list type="bullet">
 ///     <item>its key is <c>false</c>: it is disabled, an error when it is <see cref="TypeActivation.Required"/>;</item>
 ///     <item>its key is <c>true</c> or a section (<c>"X": {}</c> included): it is enabled;</item>
@@ -39,7 +39,7 @@ public static class ConfigurableTypePresence
     /// <param name="monitor">The monitor that receives the error.</param>
     /// <param name="key">The key of the type in its configuration, null when the configuration has no such key.</param>
     /// <param name="activation">The activation of the type.</param>
-    /// <param name="kind">The kind of the type, for the error ("AppContext aspect", "singleton"...).</param>
+    /// <param name="kind">The kind of the type, for the error ("singleton", "real object"...).</param>
     /// <param name="name">The configuration name of the type, for the error.</param>
     /// <param name="isPresent">Whether the type is enabled.</param>
     /// <returns>True on success, false on error.</returns>

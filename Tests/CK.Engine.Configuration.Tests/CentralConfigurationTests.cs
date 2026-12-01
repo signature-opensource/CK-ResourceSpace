@@ -60,7 +60,7 @@ public class CentralConfigurationTests
               }
             },
             "Backs": {
-              "Aspects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db" } },
+              "RealObjects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db" } },
               "Apps": [ { "Name": "$Back1" }, { "Name": "$Back2", "Logging": false } ]
             }
           }
@@ -129,7 +129,7 @@ public class CentralConfigurationTests
         var text = File.ReadAllText( root.Combine( "Backs.Builder/ckonf.json" ) );
         text.ShouldStartWith( "// Generated from ../ckonf.json: do not edit." );
         var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", text );
-        projected["Aspects:SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
+        projected["RealObjects:SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
         projected["Apps:0:Name"].ShouldBe( "$Back1" );
         projected["Apps:0:FullName"].ShouldBe( "Sample/Auth3/$Back1/#Dev" );
         projected["Apps:0:AppProject"].ShouldBe( "../Auth3.Back1.App" );

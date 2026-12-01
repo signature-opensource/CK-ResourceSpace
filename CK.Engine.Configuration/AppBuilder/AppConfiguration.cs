@@ -19,7 +19,6 @@ public sealed class AppConfiguration
     readonly HashSet<string> _declarationKeys;
     readonly Dictionary<string, string> _projectedSections;
     readonly Dictionary<string, string> _projectedValues;
-    readonly Dictionary<string, string> _projectedValueOrigins;
     readonly List<ConfigurationLockEntry> _locks;
     readonly Dictionary<string, ConfigurationAnchor> _anchors;
     readonly HashSet<string> _initSections;
@@ -58,7 +57,6 @@ public sealed class AppConfiguration
         _declarationKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _projectedSections = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         _projectedValues = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-        _projectedValueOrigins = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         _locks = new List<ConfigurationLockEntry>();
         _anchors = new Dictionary<string, ConfigurationAnchor>( StringComparer.OrdinalIgnoreCase );
         _initSections = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -99,7 +97,7 @@ public sealed class AppConfiguration
 
     /// <summary>
     /// Gets or sets the configurable types of this App (the types of its packages that have a configurable name:
-    /// AppContext aspects, party features, client features, options...). The builder sets them from the type group of the App before the
+    /// party features, client features, options...). The builder sets them from the type group of the App before the
     /// contributors run: a contributor finds the type of a section by its name, and its model (designated by its
     /// constructor: <c>ConfigurationOwner</c> of CK.ConfigurationModel). Empty by default (the tests of the contributors
     /// set what they need).
@@ -162,7 +160,7 @@ public sealed class AppConfiguration
     /// Adds a section to the "architecture.md" of the host (written next to its "appsettings.json"): the App described
     /// from its content. The builder writes the App itself (its projects, its type set, its configurable types by
     /// package); the contributors describe what they handle (the party, its features, its clients and their compile time
-    /// choices, the aspects), in their order. Never a secret value.
+    /// choices, the real objects), in their order. Never a secret value.
     /// </summary>
     /// <param name="title">The title of the section (a level 2 heading).</param>
     /// <param name="markdown">The content of the section (Markdown, its headings at level 3 or below).</param>
@@ -273,9 +271,8 @@ public sealed class AppConfiguration
     public IReadOnlyDictionary<string, string> ProjectedSections => _projectedSections;
 
     /// <summary>
-    /// Projects a value at a path of the host's "appsettings.json" (outside its App's keys): the run time settings of an
-    /// aspect ("SqlServer:DefaultDatabaseConnectionString"). The first part of the path is a root section of the host
-    /// that can't be a key of the App.
+    /// Projects a value at a path of the host's "appsettings.json" (outside its App's keys): a run time setting that a
+    /// contributor deduces. The first part of the path is a root section of the host that can't be a key of the App.
     /// </summary>
     /// <param name="path">The path in the host's configuration (':' separated).</param>
     /// <param name="value">The value.</param>
@@ -291,29 +288,9 @@ public sealed class AppConfiguration
     }
 
     /// <summary>
-    /// Projects a value at a path of the host's "appsettings.json" (see <see cref="ProjectValue(string, string)"/>) from
-    /// a value of the "ckonf.json": when a <c>"$LOCK"</c> restricts this origin to <see cref="ConfigurationLevel.Compile"/>,
-    /// the value is burnt in the generated code instead of being written in the host's file.
-    /// </summary>
-    /// <param name="path">The path in the host's configuration (':' separated).</param>
-    /// <param name="value">The value.</param>
-    /// <param name="origin">The configuration path of the value it comes from ("ckonf:Aspects:SqlServer:DefaultDatabaseConnectionString").</param>
-    public void ProjectValue( string path, string value, string origin )
-    {
-        Throw.CheckNotNullOrWhiteSpaceArgument( origin );
-        ProjectValue( path, value );
-        _projectedValueOrigins[path] = origin;
-    }
-
-    /// <summary>
     /// Gets the values projected by <see cref="ProjectValue(string, string)"/>, by path.
     /// </summary>
     public IReadOnlyDictionary<string, string> ProjectedValues => _projectedValues;
-
-    /// <summary>
-    /// Gets the origins of the projected values (see <see cref="ProjectValue(string, string, string)"/>), by path.
-    /// </summary>
-    public IReadOnlyDictionary<string, string> ProjectedValueOrigins => _projectedValueOrigins;
 
     /// <summary>
     /// Gets the entries of the <c>"$LOCK"</c> of this App (removed from its <see cref="Configuration"/>).

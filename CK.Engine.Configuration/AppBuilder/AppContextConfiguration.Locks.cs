@@ -8,12 +8,6 @@ namespace CK.Setup;
 public sealed partial class AppContextConfiguration
 {
     /// <summary>
-    /// Gets the entries of the <c>"$LOCK"</c> of the AppContext aspects (in the "Aspects" at the root): they lock the values
-    /// that the aspects project in the hosts (see <see cref="AppConfiguration.ProjectValue(string, string, string)"/>).
-    /// </summary>
-    public IReadOnlyList<ConfigurationLockEntry> BuilderLocks => _builderLocks;
-
-    /// <summary>
     /// Applies the restrictions: the <c>"$LOCK"</c> of the "ckonf.json" and the ones declared by the packages
     /// (<see cref="ConfigurationLockAttribute"/>). Called once the contributors have contributed (they declared the
     /// anchors, the sections read at start and the compile keys), before <see cref="WriteProjections(IActivityMonitor)"/>.
@@ -30,19 +24,9 @@ public sealed partial class AppContextConfiguration
                             BuildSecrets? secrets = null )
     {
         bool success = true;
-        foreach( var l in _builderLocks )
-        {
-            success &= CheckEntry( monitor, l, out _, out _ );
-        }
-        if( !success ) return false;
-        var used = new HashSet<ConfigurationLockEntry>();
         foreach( var a in _apps )
         {
-            success &= ApplyLocks( monitor, a, _builderLocks, packageLocks?.Invoke( a ) ?? [], used, secrets );
-        }
-        foreach( var l in _builderLocks.Where( l => !used.Contains( l ) ) )
-        {
-            monitor.Warn( $"{l} locks no value that the AppContext aspects project in the hosts." );
+            success &= ApplyLocks( monitor, a, packageLocks?.Invoke( a ) ?? [], secrets );
         }
         return success;
     }
@@ -53,22 +37,18 @@ public sealed partial class AppContextConfiguration
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="app">The App.</param>
-    /// <param name="builderLocks">The entries of the "$LOCK" of the AppContext aspects.</param>
     /// <param name="packageLocks">The restrictions declared by the configurable types of the App.</param>
-    /// <param name="usedBuilderLocks">Collects the entries of <paramref name="builderLocks"/> that locked a value.</param>
     /// <param name="secrets">The secrets of the build (none by default: a secret to burn is then an error).</param>
     /// <returns>True on success, false on error (errors are logged).</returns>
     public static bool ApplyLocks( IActivityMonitor monitor,
                                    AppConfiguration app,
-                                   IReadOnlyList<ConfigurationLockEntry> builderLocks,
                                    IEnumerable<PackageConfigurationLock> packageLocks,
-                                   ISet<ConfigurationLockEntry>? usedBuilderLocks = null,
                                    BuildSecrets? secrets = null )
     {
         var r = new LockResolver( monitor, app, secrets ?? new BuildSecrets( null, "the build has no source of secrets" ) );
         foreach( var l in app.Locks ) r.Apply( l );
         foreach( var p in packageLocks ) r.Apply( p );
-        if( r.Success ) r.Burn( builderLocks, usedBuilderLocks );
+        if( r.Success ) r.Burn();
         return r.Success;
     }
 
@@ -357,7 +337,7 @@ public sealed partial class AppContextConfiguration
             return isInit;
         }
 
-        public void Burn( IReadOnlyList<ConfigurationLockEntry> builderLocks, ISet<ConfigurationLockEntry>? usedBuilderLocks )
+        public void Burn()
         {
             var b = _app.BinPathConfiguration;
             // The Compile values of the models: the run time reads them from the generated code. A secret is resolved
@@ -386,51 +366,6 @@ public sealed partial class AppContextConfiguration
             foreach( var path in _app.RunValues )
             {
                 if( _locked.TryGetValue( path, out var l ) && l.Level < ConfigurationLevel.Run ) b.LockedRunValues.Add( _app.ToHostPath( path ) );
-            }
-            // The values projected by the aspects from a locked value.
-            var appPrefix = _root.Path + ":";
-            foreach( var (hostPath, projectedOrigin) in _app.ProjectedValueOrigins )
-            {
-                // A projected handle ("...:$SECRET") is locked by the locks of the value it replaces.
-                var origin = ConfigurationSecret.IsHandlePath( projectedOrigin, out var valueOrigin ) ? valueOrigin : projectedOrigin;
-                bool burnt = false;
-                if( origin.StartsWith( appPrefix, StringComparison.OrdinalIgnoreCase )
-                    && _locked.TryGetValue( origin[appPrefix.Length..], out var l )
-                    && l.Level == ConfigurationLevel.Compile )
-                {
-                    burnt = true;
-                }
-                foreach( var e in builderLocks )
-                {
-                    if( !origin.StartsWith( e.ObjectPath + ":", StringComparison.OrdinalIgnoreCase )
-                        || !e.TryGetLevel( out var level )
-                        || level != ConfigurationLevel.Compile
-                        || !ConfigurationPathPattern.TryParse( e.Pattern, out var p, out _ )
-                        || !p.Covers( origin[(e.ObjectPath.Length + 1)..] ) )
-                    {
-                        continue;
-                    }
-                    burnt = true;
-                    usedBuilderLocks?.Add( e );
-                }
-                if( burnt )
-                {
-                    // A projected handle: the secret is resolved, its value is burnt at the path of the value.
-                    if( ConfigurationSecret.IsHandlePath( hostPath, out var valuePath, out var isOptional ) )
-                    {
-                        _app.AddBurntHandle( hostPath );
-                        if( _secrets.TryResolve( _monitor, valuePath, _app.ProjectedValues[hostPath], isOptional, out var secret, ref _success ) )
-                        {
-                            b.CompiledValues[valuePath] = secret;
-                        }
-                        b.CompiledLocks.Add( valuePath );
-                    }
-                    else
-                    {
-                        b.CompiledValues[hostPath] = _app.ProjectedValues[hostPath];
-                        b.CompiledLocks.Add( hostPath );
-                    }
-                }
             }
         }
 

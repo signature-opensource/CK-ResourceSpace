@@ -13,9 +13,9 @@ namespace CK.Setup;
 /// <summary>
 /// The configuration of an AppContext, read from the "ckonf.json" of its Builder (the "{Name}.Builder" project): its App
 /// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", an array of Apps named after their party:
-/// "$Jobs"), and its AppContext aspects (the ones that apply to the whole engine run). It is the future root of the
+/// "$Jobs"), and its configurable real objects ("RealObjects": the external world that its Apps share). It is the future root of the
 /// engine: the engine still receives an <see cref="EngineConfiguration"/>, that this projects (a BinPath per App, named
-/// after its ".App" project, the root of an optional "CKSetup.xml" for the aspects that are not deduced yet).
+/// after its ".App" project, the root of an optional "CKSetup.xml" for the engine aspects that are not deduced yet).
 /// <para>
 /// The paths are taken in control, top-down: everything is relative to the "ckonf.json" folder; an App "$X" is the
 /// "../X.App" project (its bin folder is the one of the Builder: "bin/{Configuration}/{TargetFramework}") and the
@@ -114,8 +114,6 @@ public sealed partial class AppContextConfiguration
     readonly ImmutableConfigurationSection _configuration;
     readonly IReadOnlyList<JsonObject> _appNodes;
     readonly IReadOnlyList<AppConfiguration> _apps;
-    readonly AppAspects _aspects;
-    readonly IReadOnlyList<ConfigurationLockEntry> _builderLocks;
     readonly JsonObject? _realObjectsNode;
     readonly IReadOnlyList<ConfigurationLockEntry> _realObjectLocks;
 
@@ -123,8 +121,6 @@ public sealed partial class AppContextConfiguration
                              ImmutableConfigurationSection configuration,
                              IReadOnlyList<JsonObject> appNodes,
                              IReadOnlyList<AppConfiguration> apps,
-                             AppAspects aspects,
-                             IReadOnlyList<ConfigurationLockEntry> builderLocks,
                              JsonObject? realObjectsNode,
                              IReadOnlyList<ConfigurationLockEntry> realObjectLocks )
     {
@@ -132,8 +128,6 @@ public sealed partial class AppContextConfiguration
         _configuration = configuration;
         _appNodes = appNodes;
         _apps = apps;
-        _aspects = aspects;
-        _builderLocks = builderLocks;
         _realObjectsNode = realObjectsNode;
         _realObjectLocks = realObjectLocks;
     }
@@ -192,11 +186,6 @@ public sealed partial class AppContextConfiguration
     }
 
     /// <summary>
-    /// Gets the AppContext aspects (the "Aspects" at the root).
-    /// </summary>
-    public AppAspects Aspects => _aspects;
-
-    /// <summary>
     /// Reads the "ckonf.json" of a Builder and creates the engine configuration.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -224,9 +213,9 @@ public sealed partial class AppContextConfiguration
         bool success = true;
         foreach( var c in section.GetChildren() )
         {
-            if( c.Key is not ("App" or "Apps" or "Aspects" or RealObjectsKey or "$schema") )
+            if( c.Key is not ("App" or "Apps" or RealObjectsKey or "$schema") )
             {
-                monitor.Error( $"Unknown key '{c.Key}' in '{file}': the root has App (or Apps), Aspects and {RealObjectsKey}." );
+                monitor.Error( $"Unknown key '{c.Key}' in '{file}': the root has App (or Apps) and {RealObjectsKey}." );
                 success = false;
             }
         }
@@ -234,12 +223,6 @@ public sealed partial class AppContextConfiguration
         if( realObjectsNode != null && realObjectsNode is not JsonObject )
         {
             monitor.Error( $"\"{RealObjectsKey}\" in '{file}' must be an object: the configurable real objects are keyed by their name." );
-            success = false;
-        }
-        var aspectsSection = section.TryGetSection( "Aspects" );
-        if( section["Aspects"] != null )
-        {
-            monitor.Error( $"\"Aspects\" in '{file}' must be an object: the aspects are keyed by their name." );
             success = false;
         }
         var declaredApps = CkonfReader.ReadApps( monitor, file, CkonfReader.DefaultAppName( CkonfReader.AppContextNameOf( builderFolder ) ), root, section );
@@ -255,7 +238,7 @@ public sealed partial class AppContextConfiguration
         }
         if( ckSetup != null && ckSetup.Elements( EngineConfiguration.xBinPaths ).Elements().Any() )
         {
-            monitor.Error( $"The \"CKSetup.xml\" of '{builderFolder}' defines BinPaths: with a '{FileName}', the BinPaths are its \"Apps\" (the \"CKSetup.xml\" may only define the aspects that are not deduced yet)." );
+            monitor.Error( $"The \"CKSetup.xml\" of '{builderFolder}' defines BinPaths: with a '{FileName}', the BinPaths are its \"Apps\" (the \"CKSetup.xml\" may only define the engine aspects that are not deduced yet)." );
             success = false;
         }
         if( !success ) return null;
@@ -302,27 +285,21 @@ public sealed partial class AppContextConfiguration
         var e = engineConfiguration;
         var appConfigurations = apps.Select( a => new AppConfiguration( a.Name, a.App, a.Host, a.Section, e.FindRequiredBinPath( a.BinPathName ) ) )
                                     .ToArray();
-        // The "$LOCK" of an App are its own; the ones of the AppContext aspects lock what they project in the hosts; the
-        // ones of the configurable real objects are projected with them in the Apps (ProjectRealObjects).
-        var builderLocks = new List<ConfigurationLockEntry>();
+        // The "$LOCK" of an App are its own; the ones of the configurable real objects are projected with their sections in
+        // the Apps (ProjectRealObjects).
         var realObjectLocks = new List<ConfigurationLockEntry>();
-        var builderAspects = $"{section.Path}:Aspects";
         var realObjects = $"{section.Path}:{RealObjectsKey}";
         foreach( var l in locks )
         {
             var app = appConfigurations.FirstOrDefault( a => IsUnder( l.ObjectPath, a.Configuration.Path ) );
             if( app != null ) app.AddLock( l );
-            else if( IsUnder( l.ObjectPath, builderAspects ) && !l.ObjectPath.Equals( builderAspects, StringComparison.OrdinalIgnoreCase ) )
-            {
-                builderLocks.Add( l );
-            }
             else if( IsUnder( l.ObjectPath, realObjects ) )
             {
                 realObjectLocks.Add( l );
             }
             else
             {
-                monitor.Error( $"{l} is outside the Apps, the configurable real objects and the AppContext aspects: a \"$LOCK\" restricts the values of an App, of a configurable real object or of an AppContext aspect." );
+                monitor.Error( $"{l} is outside the Apps and the configurable real objects: a \"$LOCK\" restricts the values of an App or of a configurable real object." );
                 success = false;
             }
         }
@@ -331,29 +308,11 @@ public sealed partial class AppContextConfiguration
                                             section,
                                             apps.Select( a => a.Node ).ToArray(),
                                             appConfigurations,
-                                            new AppAspects( aspectsSection ),
-                                            builderLocks,
                                             (JsonObject?)root[RealObjectsKey]?.DeepClone(),
                                             realObjectLocks );
 
         static bool IsUnder( string path, string prefix ) => path.Equals( prefix, StringComparison.OrdinalIgnoreCase )
                                                               || path.StartsWith( prefix + ":", StringComparison.OrdinalIgnoreCase );
-    }
-
-    /// <summary>
-    /// Checks that every aspect key of the AppContext names an aspect that the Builder applied.
-    /// </summary>
-    /// <param name="monitor">The monitor to use.</param>
-    /// <returns>True on success, false on error.</returns>
-    public bool CheckAspectsHandled( IActivityMonitor monitor )
-    {
-        bool success = true;
-        foreach( var a in _aspects.UnhandledAspects )
-        {
-            monitor.Error( $"No package handles the aspect \"{a.Path}\" (a missing package reference in the Builder?)." );
-            success = false;
-        }
-        return success;
     }
 
     static bool FindSolutionFolder( IActivityMonitor monitor, NormalizedPath builderFolder, out NormalizedPath solutionFolder )
@@ -520,7 +479,7 @@ public sealed partial class AppContextConfiguration
             if( o[path[^1]] is JsonObject { Count: 0 } ) o[path[^1]] = true;
         }
 
-        // The values projected by the aspects: their root section can't be a key of the App.
+        // The values projected by the contributors: their root section can't be a key of the App.
         static bool SetValues( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
         {
             bool success = true;

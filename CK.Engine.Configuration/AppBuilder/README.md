@@ -1,7 +1,7 @@
 # The App builder model
 
-**An AppContext** is what one engine run builds: its Apps (each one a process, a party) and the AppContext aspects that
-apply to all of them (one database setup). **Its Builder**, the "{Name}.Builder" project, manages it: it runs the
+**An AppContext** is what one engine run builds: its Apps (each one a process, a party) and the configurable real
+objects that they share (one database server). **Its Builder**, the "{Name}.Builder" project, manages it: it runs the
 engine on it. `AppContextConfiguration` reads the `ckonf.json` of a Builder, creates the `EngineConfiguration` (a
 BinPath per App) and writes the projections (the `appsettings.json` of the hosts). When the repository has a central
 configuration (`CentralConfiguration`, see [below](#the-central-configuration)), the `ckonf.json` of each Builder is
@@ -10,12 +10,12 @@ itself a projection of its AppContext.
 ## `ckonf.json`: the configuration of the AppContext
 
 When the "{Name}.Builder" project has a `ckonf.json`, it is the configuration of its AppContext: its App (or its Apps)
-with the configuration of its host, and the aspects. An AppContext usually has one App:
+with the configuration of its host, and its configurable real objects. An AppContext usually has one App:
 
 ```jsonc
 {
-  // The AppContext aspects: they apply to the whole engine run.
-  "Aspects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=MyDB;Integrated Security=True" } },
+  // The configurable real objects: the external world that the Apps share.
+  "RealObjects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=MyDB;Integrated Security=True" } },
   "App": {
     // Optional: the party of the AppContext ("Front.Builder" builds the App "$Front").
     "Name": "$Front",
@@ -28,11 +28,11 @@ with the configuration of its host, and the aspects. An AppContext usually has o
 }
 ```
 
-An AppContext of several Apps (they share the AppContext aspects: one database) lists them, each one with its name:
+An AppContext of several Apps (they share its real objects: one database) lists them, each one with its name:
 
 ```jsonc
 {
-  "Aspects": { "SqlServer": { ... } },
+  "RealObjects": { "SqlServer": { ... } },
   "Apps": [
     {
       "Name": "$Back1",
@@ -73,8 +73,6 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
   like any other value), written at the same path in the host's `appsettings.json`. An App without the real object
   receives nothing; `"RealObjects"` in an App is an error. `ConfigurableRealObjects.TryCollect` checks the rules of the
   real objects of a type set (see `ConfigurableRealObjectAttribute`): the Builder, the engine and the tools share it.
-- **The AppContext aspects are compile time,** at the root, keyed by their name (see [The aspects](#the-aspects)
-  below). An aspect key that nothing reads is an error.
 - **The keys are case insensitive** (it is a configuration): a duplicate key (`Local` and `local`) is an error. The
   order of the Apps means nothing: the engine receives them sorted by name.
 - **The host's `appsettings.json` is a projection of its App, its run time keys only:** its content without the
@@ -84,12 +82,12 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
   generated (its first line says so) and written only when it changes: edit the `ckonf.json`, not the projection.
 - **The host's `architecture.md` describes the App from its content,** with its compile time choices: its projects,
   its type set, its configurable types by package, then the sections that the contributors add
-  (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the aspects). It is
+  (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the real objects). It is
   generated next to the `appsettings.json` (written only when it changes, never a secret value): commit it, like the
   projection. A deployment's generated Builder writes the one of the deployed host, with a "The deployment" section
   (the facts of its manifest: the deployment, its publication, the names of its secrets, its values per deployment, its
   instances); CK.AppDeployment publishes it with the host.
-- **A `CKSetup.xml` may complete it** with the aspects that are not deduced yet and the global options of the engine,
+- **A `CKSetup.xml` may complete it** with the engine aspects that are not deduced yet and the global options of the engine,
   but no BinPath.
 - **The engine receives it:** `AppContextConfiguration.Configuration` is the root section of the `ckonf.json` as the
   Builder read it (its `"$LOCK"` removed), given to the engine run. Each App of the run finds its section in it by the
@@ -116,7 +114,7 @@ the projection.
     // "PrimaryServer/Auth3.Jobs.App".
     "PrimaryServer": {
       "RootPath": "PrimaryServer",
-      "Aspects": { "SqlServer": { ... } },
+      "RealObjects": { "SqlServer": { ... } },
       "Apps": [ { "Name": "$Auth3", "Local": { ... } }, { "Name": "$Jobs", "Local": { ... } } ]
     },
     // The Builder "Front/Front.Builder"; its single App "$Front" is "Front/Auth3.Front.App".
@@ -128,7 +126,7 @@ the projection.
 ```
 
 - **An AppContext is keyed by its name:** letters, digits, `_`, `-` and `.` (no `$`: it is not a party), unique in the
-  solution. Its entry is its `ckonf.json` (`"Aspects"`, `"App"` or `"Apps"`) and its optional `"RootPath"`.
+  solution. Its entry is its `ckonf.json` (`"RealObjects"`, `"App"` or `"Apps"`) and its optional `"RootPath"`.
 - **`"RootPath"`** (empty by default: the root of the repository) is the folder of its projects, relative to the root,
   downward only (`..` is an error): its Builder is `{RootPath}/{Name}.Builder`, its Apps are
   `{RootPath}/{RelativeDomain}.{App name without '$'}.App` and `.Host` (`"AppProject"` and `"HostProject"` depart from
@@ -205,9 +203,9 @@ Deployment/
   project, or, when the deployment adds packages to the App, its wrapper project (`CentralDeployment.GetAppProjectFolder`:
   next to the generated Builder, named like the original, it references the original `.App` project and the added
   packages, so that the BinPath of the App has both); its `"HostProject"` is the copy of the original host next to the
-  generated Builder (named like it). Its `AppBuilderContext.Deployment` is the deployment: `TryResolveSecret` fails
-  (the build of a deployment never touches a database); it reads only the secrets of the Compile level, burnt, from
-  the folder named by `CK_SECRETS_DIRECTORY` (see "The secrets"). It writes the manifest of each host,
+  generated Builder (named like it). Its `AppBuilderContext.Deployment` is the deployment (the build of a deployment
+  never touches a database); it reads only the secrets of the Compile level, burnt, from the folder named by
+  `CK_SECRETS_DIRECTORY` (see "The secrets"). It writes the manifest of each host,
   `$StObjGen/Deployment.manifest` (`AppContextConfiguration.WriteDeploymentManifests`; CK.AppDeployment adds it to the
   file that the publication writes next to the executable): the full name, the deployment and its bases, the
   publication properties of the host, the names of the secrets the host needs ("Secrets") and of the optional ones ("OptionalSecrets"), its values per deployment; for a fleet, its instances (each configured one with
@@ -216,35 +214,6 @@ Deployment/
   (`CentralDeployment.AssetName`) drops the `#` and maps `/` to `.`: `Production`, `Paris.Shop.Staging`; the asset
   folder of an App (`CentralDeployment.GetAssetFolder`, named after its projects) is `Production-Auth3.Front` (one asset per App, the default) or
   `Production/Auth3.Front` (`"SingleZipAsset": true`).
-
-## The aspects
-
-An aspect is a configurable type of a model, declared with CK.AppBuilder.Abstractions: a package (a concrete
-`IResourceGroup`) decorated with `[AppContextAspect( "Name", TypeActivation.X )]` (an AppContext aspect,
-`IAppContextAspect`: one per engine run, in the `"Aspects"` at the root). An App has no aspects: what an App configures
-is its singletons (above). The Builder finds the aspects in the type sets of the Apps, before the contributors run:
-
-- **The types drive, the sections configure:** an aspect is present when it is a member of the set of an App (its
-  activation `ByDefault` or `Required`) or when its key is declared (`Optional`), unless its key is `false` (an error
-  for a `Required` one). Its key never brings its type in. This presence rule is `ConfigurableTypePresence`, shared by
-  the Builder and the engine (a singleton follows it as a `Required` type).
-- **The aspect declares its data:** it has one public constructor whose optional parameters are its section (a plain
-  `IConfiguration`, null for a bare `true` or when its activation makes it present) and its options (below); it reads
-  its settings and throws on an invalid value.
-- **An aspect has options:** an `IAppContextAspectOption<TAspect>` decorated with
-  `[AppContextAspectOption( "Name", TypeActivation.X )]` is configured in the section of its aspect by its name, like
-  the options of the party features: a section or `true` enables it, `false` disables it, nothing is its activation
-  (`ConfigurationOptionSelector` of CK.Configuration). The Builder orders the options of the aspect (the topology
-  attributes between options, `ConfigurableOptions` of CK.ResourceSpace), selects and creates them (one public
-  constructor, with its optional `IConfiguration` section), then gives them to the aspect's constructor: its
-  `IReadOnlyList<IAppContextAspectOption<TAspect>>` parameter (an option of a base aspect applies to the derived ones).
-- **It applies itself:** it implements `IAppContextAspectApply` (here: `IAppContextAspect` is a marker, its `Apply`
-  works on the AppContext's model). `IAppContextAspectApply.Apply( monitor, context, apps )` (the Apps whose set
-  contains it) ensures and configures its engine aspect configurations and projects its run time settings in the hosts: `AppConfiguration.ProjectValue( path, value )` writes a value in a root section of
-  the host's `appsettings.json` (that can't be a key of the App).
-
-The "SqlServer" aspect (`SqlServerAspect`, CK.SqlServer.Setup.Model) is an AppContext aspect: its
-`DefaultDatabaseConnectionString` is projected as `"SqlServer": { "DefaultDatabaseConnectionString" }` in each host.
 
 ## The configuration levels and `"$LOCK"`
 
@@ -278,7 +247,6 @@ contributors) are `Init`. The configuration can only lower it:
   (`IAppBuilderContributor.ResolveSections`): an option is in the section of its owner, in each concrete owner of the App
   (the AppIdentity contributor resolves the options of the features and of the client features, the clients are the
   "Client" anchors). With a `Value`, another configured value is an error and an absent one is burnt with it.
-- **An AppContext aspect's `"$LOCK"`** locks the values it projects in the hosts (`AppConfiguration.ProjectValue( path, value, origin )`).
 - **A `"$LOCK"` in the `"RealObjects"`** locks the values of the real objects in each App that receives them
   (`AppContextConfiguration.RealObjectLocks`, projected by `AppContextConfiguration.ProjectRealObjects`); one that locks
   a real object that no App holds is an error.
@@ -296,9 +264,7 @@ A secret is never written in a configuration file: its place holds a **handle**,
 ```
 
 - **A handle is a value like another one:** in the flattened configuration it is the key `"<path>:$SECRET"` whose value
-  is the name. It is projected as is in the host's `appsettings.json`. An aspect projects a handle with
-  `AppConfiguration.ProjectValue( "<path>:$SECRET", name, "<origin>:$SECRET" )`: the `"$LOCK"` of the value it
-  replaces applies.
+  is the name. It is projected as is in the host's `appsettings.json`.
 - **A secret of the Compile level** (a `[Compile]` property of a model, a `"$LOCK"` to `Compile` on the value) is
   resolved by the build and **its value is burnt in the binary** (`BinPathConfiguration.CompiledValues`, at the path of
   the value), never its handle: whoever has the binary has the secret, changing it needs a build (a warning says so).
@@ -311,7 +277,8 @@ A secret is never written in a configuration file: its place holds a **handle**,
 - **A name** is made of segments separated by `:` made of letters, digits, `_` and `-` (`Duende:ClientSecret`); the
   handle is the only key of its object. Anything else is an error. The handles of a fleet App may use its placeholders
   (`{ "$SECRET": "Worker:{Name}:Key" }`: a secret per instance, resolved with the instance at start): the name of each
-  instance is checked; a secret that the build itself needs (`AppBuilderContext.TryResolveSecret`) has no placeholder.
+  instance is checked; a secret that the build itself needs (the build-time reading of a configurable real object by the
+  engine) has no placeholder.
 - **The value** is the configuration key `Secrets:<Name>` of the host: see CK.AppHost. In development, the solution's
   `#Dev/Secrets.json` holds them (its root is the content of the `Secrets` section: `{ "Google": { "ClientSecret": "..." } }`).
 - **The code declares what is a secret:** `[ConfigurationSecret( "Party:Oidc:Schemes:*:ClientSecret" )]` on a configurable type
@@ -319,9 +286,11 @@ A secret is never written in a configuration file: its place holds a **handle**,
   patterns), `AppConfiguration.AddSecretKey( path )` for a reader that reads its keys by hand. A plain value where a
   secret is declared is reported: the development configuration accepts it (a known test secret, an Integrated Security
   connection string).
-- **An engine that needs the value at build time** (the setup of a development database) resolves it with
-  `AppBuilderContext.TryResolveSecret`, from the `#Dev/Secrets.json` file (`AppContextConfiguration.TryLoadDevSecrets`):
-  the value is never projected.
+- **An engine that needs the value at build time** (the setup of a development database) reads the whole model of a
+  configurable real object in the engine run (`GenContext.TryReadBuildConfiguration`, CK.Engine.Core): a burnt secret
+  comes from the `CompiledValues`, another one from the `#Dev/Secrets.json` file
+  (`AppContextConfiguration.TryLoadDevSecrets`) in a development build, and is an error in the build of a deployment. The
+  value is never projected.
 - **An optional handle**, `{ "$SECRET?": "<Name>" }`, names a secret that may be missing: the host then leaves its path
   absent, as if nothing were configured there (a one-time enlistment ticket, a feature activated by its secret). The
   deployment, not the code, chooses it: the rules of a handle apply (`"<path>:$SECRET?"` in the flattened configuration,
@@ -342,9 +311,8 @@ The engines deduce the engine configuration from the `ckonf.json`: they declare 
 Then it receives an `AppBuilderContext`:
 
 - `IAppBuilderContributor.Contribute( monitor, context )` reads the `context.Apps` (an `AppConfiguration`: its name,
-  its projects, its `Configuration` section, its engine `BinPathConfiguration`) and the AppContext
-  `context.Aspects`, and completes the `context.EngineConfiguration` (what it deduces from the Apps; the aspects have
-  been applied before).
+  its projects, its `Configuration` section with its projected real objects, its engine `BinPathConfiguration`), and
+  completes the `context.EngineConfiguration` (what it deduces from the Apps).
   - `AppConfiguration.AddCompileKey( path )` keeps a key out of the projection (what only the build reads: a type set).
   - `AppConfiguration.AddCompileValue( path )` declares a `[Compile]` value of a model: kept out of the projection and
     burnt (`BinPathConfiguration.CompiledValues`, a secret by its value): the run time reads it from the generated code.

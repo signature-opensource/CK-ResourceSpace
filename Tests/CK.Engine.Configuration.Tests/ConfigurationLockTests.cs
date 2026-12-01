@@ -257,26 +257,6 @@ public class ConfigurationLockTests
         appSettings.ShouldContain( "5000" );
     }
 
-    [Test]
-    public void a_LOCK_of_a_Builder_aspect_burns_what_it_projects()
-    {
-        var app = Load( """
-            {
-              "Aspects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db", "$LOCK": { "DefaultDatabaseConnectionString": "Compile" } } },
-              "App": { "FullName": "Sample/$Front" }
-            }
-            """ );
-        app.BuilderLocks.Count.ShouldBe( 1 );
-        var front = app.Apps.Single();
-        // What the SqlServer aspect does.
-        front.ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db", "ckonf:Aspects:SqlServer:DefaultDatabaseConnectionString" );
-        app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
-        front.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1 );
-        front.BinPathConfiguration.CompiledValues["SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
-        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
-        File.ReadAllText( front.HostProjectPath.AppendPart( "appsettings.json" ) ).ShouldNotContain( "Database=Db" );
-    }
-
     [ConfigurationSection( "Host" )]
     public sealed class FakeHost
     {

@@ -9,7 +9,8 @@ namespace CK.Setup;
 public sealed partial class AppContextConfiguration
 {
     /// <summary>
-    /// Checks the secrets (see <see cref="ConfigurationSecret"/>) of the Apps and of the AppContext aspects: a handle
+    /// Checks the secrets (see <see cref="ConfigurationSecret"/>) of the Apps (the projected configurable real objects
+    /// included): a handle
     /// (<c>{ "$SECRET": "&lt;Name&gt;" }</c>) must be alone in its object and have a valid name; a plain value where a
     /// secret is declared (<see cref="AppConfiguration.AddSecretKey(string)"/>, <see cref="ConfigurationSecretAttribute"/>)
     /// is reported: the development configuration accepts it, a handle keeps it out of the files. The name of a handle of
@@ -23,7 +24,7 @@ public sealed partial class AppContextConfiguration
     /// <returns>True on success, false on error (errors are logged).</returns>
     public bool CheckSecrets( IActivityMonitor monitor, Func<AppConfiguration, IEnumerable<PackageConfigurationSecret>>? packageSecrets = null )
     {
-        bool success = _aspects.Section == null || CheckHandles( monitor, _aspects.Section, _aspects.Section, null );
+        bool success = true;
         foreach( var a in _apps )
         {
             success &= CheckSecrets( monitor, a, packageSecrets?.Invoke( a ) ?? [] );

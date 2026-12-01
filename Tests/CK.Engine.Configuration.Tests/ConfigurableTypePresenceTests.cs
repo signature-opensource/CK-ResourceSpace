@@ -10,7 +10,7 @@ namespace CK.AppBuilder.Tests;
 public class ConfigurableTypePresenceTests
 {
     // The key "X" of the configuration, null when the JSON has none.
-    static ImmutableConfigurationSection? Key( string json ) => ImmutableConfigurationSection.CreateFromJson( "Aspects", json ).TryGetSection( "X" );
+    static ImmutableConfigurationSection? Key( string json ) => ImmutableConfigurationSection.CreateFromJson( "Singletons", json ).TryGetSection( "X" );
 
     [TestCase( """{}""", TypeActivation.Optional, false )]
     [TestCase( """{}""", TypeActivation.ByDefault, true )]

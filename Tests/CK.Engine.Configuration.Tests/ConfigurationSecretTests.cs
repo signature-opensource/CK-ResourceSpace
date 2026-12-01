@@ -177,11 +177,11 @@ public class ConfigurationSecretTests
     }
 
     [Test]
-    public void a_projected_handle_is_burnt_by_the_lock_of_the_value_it_replaces()
+    public void a_handle_of_a_real_object_is_burnt_by_its_lock_in_each_App()
     {
         var app = Load( """
             {
-              "Aspects": {
+              "RealObjects": {
                 "SqlServer": {
                   "DefaultDatabaseConnectionString": { "$SECRET": "Db" },
                   "$LOCK": { "DefaultDatabaseConnectionString": "Compile" }
@@ -191,15 +191,15 @@ public class ConfigurationSecretTests
             }
             """ );
         var back = app.Apps.Single();
-        // What the SqlServer aspect does with a handle: it projects the handle, from the origin of the handle.
-        back.ProjectValue( "SqlServer:DefaultDatabaseConnectionString:$SECRET",
-                           "Db",
-                           $"{app.Aspects.Section!.Path}:SqlServer:DefaultDatabaseConnectionString:$SECRET" );
+        // What the builder does: the section is projected in the App that holds the real object, read at start.
+        app.ProjectRealObjects( TestHelper.Monitor, a => new Dictionary<string, IReadOnlyCollection<string>> { { "SqlServer", ["DefaultDatabaseConnectionString"] } } )
+           .ShouldBeTrue();
+        back.DeclareInitSection( "RealObjects:SqlServer" );
+        app.CheckSecrets( TestHelper.Monitor ).ShouldBeTrue();
         app.ApplyLocks( TestHelper.Monitor, secrets: Secrets( ("Db", "Server=.;Database=Db") ) ).ShouldBeTrue();
-        // The value of the secret is burnt at the path of the value, the projected handle is neither burnt nor written.
-        back.BinPathConfiguration.CompiledValues.ShouldHaveSingleItem().ShouldBe( new( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" ) );
-        back.BinPathConfiguration.CompiledLocks.ShouldContain( "SqlServer:DefaultDatabaseConnectionString" );
-        back.BurntHandles.ShouldBe( ["SqlServer:DefaultDatabaseConnectionString:$SECRET"] );
+        // The value of the secret is burnt at the path of the value, the handle is neither burnt nor written.
+        back.BinPathConfiguration.CompiledValues.ShouldHaveSingleItem().ShouldBe( new( "RealObjects:SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" ) );
+        back.BurntHandles.ShouldBe( ["RealObjects:SqlServer:DefaultDatabaseConnectionString:$SECRET"] );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         var text = File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) );
         text.ShouldNotContain( "$SECRET" );
@@ -313,21 +313,6 @@ public class ConfigurationSecretTests
         {
             bad.CheckSecrets( TestHelper.Monitor ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "Invalid secret name 'Back 1'" ) && t.Contains( "resolved for an instance" ) );
-        }
-    }
-
-    [Test]
-    public void an_engine_resolves_a_secret_from_the_development_secrets()
-    {
-        var context = new AppBuilderContext( new EngineConfiguration(), [], null, new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase ) { { "Db", "cs" } } );
-        context.TryResolveSecret( TestHelper.Monitor, "db", out var value ).ShouldBeTrue();
-        value.ShouldBe( "cs" );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            context.TryResolveSecret( TestHelper.Monitor, "Other", out _ ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "The secret 'Other' is required by the build" ) );
-            context.TryResolveSecret( TestHelper.Monitor, "Db:{Name}", out _ ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "uses the placeholders of the instances of a fleet" ) );
         }
     }
 
