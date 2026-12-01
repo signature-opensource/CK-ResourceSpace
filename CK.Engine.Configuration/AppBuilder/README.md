@@ -64,6 +64,15 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
   (`ConfigurationRunProperty.Path`). A singleton has no activation: it is enabled when its type is in the set of the
   App, with its defaults when it has no section. The `[Compile]` values of its model are burnt by the Builder (never
   projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
+- **The configurable real objects of the AppContext** (a real object that is its own configuration model and names its
+  section with `[ConfigurableRealObject( "X" )]`) are configured at its root, in `"RealObjects"`
+  (`AppContextConfiguration.RealObjectsKey`): they model the external world that its Apps share (a database server). The
+  Builder projects `"RealObjects:X"` in each App whose type set holds the real object
+  (`AppContextConfiguration.ProjectRealObjects`), with the keys of the most specialized type of that App only and with
+  the `"$LOCK"` of the section: it is then a path of the App (its locks, its Compile values and its secrets are handled
+  like any other value), written at the same path in the host's `appsettings.json`. An App without the real object
+  receives nothing; `"RealObjects"` in an App is an error. `ConfigurableRealObjects.TryCollect` checks the rules of the
+  real objects of a type set (see `ConfigurableRealObjectAttribute`): the Builder, the engine and the tools share it.
 - **The AppContext aspects are compile time,** at the root, keyed by their name (see [The aspects](#the-aspects)
   below). An aspect key that nothing reads is an error.
 - **The keys are case insensitive** (it is a configuration): a duplicate key (`Local` and `local`) is an error. The
@@ -270,6 +279,9 @@ contributors) are `Init`. The configuration can only lower it:
   (the AppIdentity contributor resolves the options of the features and of the client features, the clients are the
   "Client" anchors). With a `Value`, another configured value is an error and an absent one is burnt with it.
 - **An AppContext aspect's `"$LOCK"`** locks the values it projects in the hosts (`AppConfiguration.ProjectValue( path, value, origin )`).
+- **A `"$LOCK"` in the `"RealObjects"`** locks the values of the real objects in each App that receives them
+  (`AppContextConfiguration.RealObjectLocks`, projected by `AppContextConfiguration.ProjectRealObjects`); one that locks
+  a real object that no App holds is an error.
 - **The errors:** an invalid level or pattern, a value that no code declares, a level above the capability of the code.
 
 The Builder applies them (`AppContextConfiguration.ApplyLocks`) once the contributors have contributed.

@@ -13,8 +13,9 @@ namespace CK.Setup;
 ///     <item>without key: it is enabled unless it is <see cref="TypeActivation.Optional"/>.</item>
 /// </list>
 /// The rule applies to the types of the set only: a key never brings its type in. A singleton (a type that declares its
-/// section with <see cref="ConfigurationSectionAttribute"/>) has no activation: it is always enabled, as a
-/// <see cref="TypeActivation.Required"/> type (its key can't be <c>false</c>).
+/// section with <see cref="ConfigurationSectionAttribute"/>) and a configurable real object
+/// (<see cref="ConfigurableRealObjectAttribute"/>) have no activation: they are always enabled, as a
+/// <see cref="TypeActivation.Required"/> type (their key can't be <c>false</c>).
 /// </summary>
 public static class ConfigurableTypePresence
 {

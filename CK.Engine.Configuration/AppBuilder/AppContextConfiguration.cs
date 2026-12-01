@@ -103,19 +103,30 @@ public sealed partial class AppContextConfiguration
     /// </summary>
     public const string SingletonsKey = "Singletons";
 
+    /// <summary>
+    /// The key of the configurable real objects at the root of the AppContext: <c>"RealObjects:X"</c> is the section of
+    /// the real object "X" (see <see cref="ConfigurableRealObjectAttribute"/>), projected in each App whose type set holds
+    /// it (see <see cref="ProjectRealObjects"/>) at the same path: its host reads <c>"RealObjects:X"</c> too.
+    /// </summary>
+    public const string RealObjectsKey = "RealObjects";
+
     readonly NormalizedPath _builderFolder;
     readonly ImmutableConfigurationSection _configuration;
     readonly IReadOnlyList<JsonObject> _appNodes;
     readonly IReadOnlyList<AppConfiguration> _apps;
     readonly AppAspects _aspects;
     readonly IReadOnlyList<ConfigurationLockEntry> _builderLocks;
+    readonly JsonObject? _realObjectsNode;
+    readonly IReadOnlyList<ConfigurationLockEntry> _realObjectLocks;
 
     AppContextConfiguration( NormalizedPath builderFolder,
                              ImmutableConfigurationSection configuration,
                              IReadOnlyList<JsonObject> appNodes,
                              IReadOnlyList<AppConfiguration> apps,
                              AppAspects aspects,
-                             IReadOnlyList<ConfigurationLockEntry> builderLocks )
+                             IReadOnlyList<ConfigurationLockEntry> builderLocks,
+                             JsonObject? realObjectsNode,
+                             IReadOnlyList<ConfigurationLockEntry> realObjectLocks )
     {
         _builderFolder = builderFolder;
         _configuration = configuration;
@@ -123,6 +134,8 @@ public sealed partial class AppContextConfiguration
         _apps = apps;
         _aspects = aspects;
         _builderLocks = builderLocks;
+        _realObjectsNode = realObjectsNode;
+        _realObjectLocks = realObjectLocks;
     }
 
     /// <summary>
@@ -211,11 +224,17 @@ public sealed partial class AppContextConfiguration
         bool success = true;
         foreach( var c in section.GetChildren() )
         {
-            if( c.Key is not ("App" or "Apps" or "Aspects" or "$schema") )
+            if( c.Key is not ("App" or "Apps" or "Aspects" or RealObjectsKey or "$schema") )
             {
-                monitor.Error( $"Unknown key '{c.Key}' in '{file}': the root has App (or Apps) and Aspects." );
+                monitor.Error( $"Unknown key '{c.Key}' in '{file}': the root has App (or Apps), Aspects and {RealObjectsKey}." );
                 success = false;
             }
+        }
+        var realObjectsNode = root[RealObjectsKey];
+        if( realObjectsNode != null && realObjectsNode is not JsonObject )
+        {
+            monitor.Error( $"\"{RealObjectsKey}\" in '{file}' must be an object: the configurable real objects are keyed by their name." );
+            success = false;
         }
         var aspectsSection = section.TryGetSection( "Aspects" );
         if( section["Aspects"] != null )
@@ -225,6 +244,15 @@ public sealed partial class AppContextConfiguration
         }
         var declaredApps = CkonfReader.ReadApps( monitor, file, CkonfReader.DefaultAppName( CkonfReader.AppContextNameOf( builderFolder ) ), root, section );
         if( declaredApps == null ) return null;
+        foreach( var (_, a, node) in declaredApps )
+        {
+            var own = node.Select( kv => kv.Key ).FirstOrDefault( k => k.Equals( RealObjectsKey, StringComparison.OrdinalIgnoreCase ) );
+            if( own != null )
+            {
+                monitor.Error( $"\"{a.Path}:{own}\" in '{file}': the configurable real objects are configured by the AppContext (\"{RealObjectsKey}\" at its root), for all its Apps." );
+                success = false;
+            }
+        }
         if( ckSetup != null && ckSetup.Elements( EngineConfiguration.xBinPaths ).Elements().Any() )
         {
             monitor.Error( $"The \"CKSetup.xml\" of '{builderFolder}' defines BinPaths: with a '{FileName}', the BinPaths are its \"Apps\" (the \"CKSetup.xml\" may only define the aspects that are not deduced yet)." );
@@ -274,9 +302,12 @@ public sealed partial class AppContextConfiguration
         var e = engineConfiguration;
         var appConfigurations = apps.Select( a => new AppConfiguration( a.Name, a.App, a.Host, a.Section, e.FindRequiredBinPath( a.BinPathName ) ) )
                                     .ToArray();
-        // The "$LOCK" of an App are its own; the ones of the AppContext aspects lock what they project in the hosts.
+        // The "$LOCK" of an App are its own; the ones of the AppContext aspects lock what they project in the hosts; the
+        // ones of the configurable real objects are projected with them in the Apps (ProjectRealObjects).
         var builderLocks = new List<ConfigurationLockEntry>();
+        var realObjectLocks = new List<ConfigurationLockEntry>();
         var builderAspects = $"{section.Path}:Aspects";
+        var realObjects = $"{section.Path}:{RealObjectsKey}";
         foreach( var l in locks )
         {
             var app = appConfigurations.FirstOrDefault( a => IsUnder( l.ObjectPath, a.Configuration.Path ) );
@@ -285,14 +316,25 @@ public sealed partial class AppContextConfiguration
             {
                 builderLocks.Add( l );
             }
+            else if( IsUnder( l.ObjectPath, realObjects ) )
+            {
+                realObjectLocks.Add( l );
+            }
             else
             {
-                monitor.Error( $"{l} is outside the Apps and the AppContext aspects: a \"$LOCK\" restricts the values of an App or of an AppContext aspect." );
+                monitor.Error( $"{l} is outside the Apps, the configurable real objects and the AppContext aspects: a \"$LOCK\" restricts the values of an App, of a configurable real object or of an AppContext aspect." );
                 success = false;
             }
         }
         if( !success ) return null;
-        return new AppContextConfiguration( builderFolder, section, apps.Select( a => a.Node ).ToArray(), appConfigurations, new AppAspects( aspectsSection ), builderLocks );
+        return new AppContextConfiguration( builderFolder,
+                                            section,
+                                            apps.Select( a => a.Node ).ToArray(),
+                                            appConfigurations,
+                                            new AppAspects( aspectsSection ),
+                                            builderLocks,
+                                            (JsonObject?)root[RealObjectsKey]?.DeepClone(),
+                                            realObjectLocks );
 
         static bool IsUnder( string path, string prefix ) => path.Equals( prefix, StringComparison.OrdinalIgnoreCase )
                                                               || path.StartsWith( prefix + ":", StringComparison.OrdinalIgnoreCase );

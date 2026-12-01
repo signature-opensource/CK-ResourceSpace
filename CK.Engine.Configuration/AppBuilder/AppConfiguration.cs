@@ -85,8 +85,12 @@ public sealed class AppConfiguration
     /// <summary>
     /// Gets the configuration of this App ("Apps:{Name}"): the configuration of its host, and its compile time
     /// information.
+    /// <para>
+    /// The sections of the configurable real objects of its type set are projected in it by the builder, from the
+    /// <c>"RealObjects"</c> of the AppContext (see <see cref="AppContextConfiguration.ProjectRealObjects"/>).
+    /// </para>
     /// </summary>
-    public ImmutableConfigurationSection Configuration { get; }
+    public ImmutableConfigurationSection Configuration { get; internal set; }
 
     /// <summary>
     /// Gets the engine configuration of this App (the engine's BinPath).
