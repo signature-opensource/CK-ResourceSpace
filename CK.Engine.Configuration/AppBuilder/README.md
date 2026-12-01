@@ -14,13 +14,13 @@ with the configuration of its host, and its configurable real objects. An AppCon
 
 ```jsonc
 {
-  // The configurable real objects: the external world that the Apps share.
-  "RealObjects": { "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=MyDB;Integrated Security=True" } },
+  // A configurable real object, by its name: the external world that the Apps share.
+  "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=MyDB;Integrated Security=True" },
   "App": {
     // Optional: the party of the AppContext ("Front.Builder" builds the App "$Front").
     "Name": "$Front",
-    // The singletons of this App.
-    "Singletons": { "Globalization": { "ActiveCultures": "fr, en" } },
+    // A configurable singleton of this App, by its name.
+    "Globalization": { "ActiveCultures": "fr, en" },
     "FullName": "Sample/Auth3/$Front/#Dev",
     "Local": { ... },
     "CK-Monitoring": { ... }
@@ -32,7 +32,7 @@ An AppContext of several Apps (they share its real objects: one database) lists 
 
 ```jsonc
 {
-  "RealObjects": { "SqlServer": { ... } },
+  "SqlServer": { ... },
   "Apps": [
     {
       "Name": "$Back1",
@@ -57,23 +57,39 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   writes them. A path that leaves the solution's folder is an error.
 - **The compile time keys of an App:** `Name`, `Types` (an assembly qualified name, or `{ "Name", "Kind" }`),
   `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject` and
-  `HostProject`. The other keys are the configuration of the host.
-- **The singletons of an App** (a type that declares its section with `[ConfigurationSection( "X" )]`) are configured in
-  its `"Singletons"` (`AppContextConfiguration.SingletonsKey`): `"Singletons": { "X": { ... } }` is written as is in
-  the host's `appsettings.json`, so that a value has one path, `"Singletons:X:Y"`, in the `ckonf.json` and at run time
-  (`ConfigurationRunProperty.Path`). A singleton has no activation: it is enabled when its type is in the set of the
-  App, with its defaults when it has no section; `"X": false` is an error (`ConfigurableTypePresence.CheckWithoutActivation`,
+  `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the structural
+  keys of an App (`AppContextConfiguration.AppStructuralKeys`). The other keys are the configuration of the host.
+- **The configurable singletons of an App** (an `IConfigurableSingletonAutoService` that names its section with
+  `[ConfigurableSingleton( "X" )]`: a singleton auto service that is its own configuration model) are root keys of the
+  App: `"X": { ... }` is written as is in the host's `appsettings.json`, so that a value has one path, `"X:Y"`, in the
+  `ckonf.json` and at run time. A singleton has no activation: it is enabled when its type is in the set of the App,
+  with its defaults when it has no section; `"X": false` is an error (`ConfigurableTypePresence.CheckWithoutActivation`,
   the same rule for a configurable real object). The `[Compile]` values of its model are burnt by the Builder (never
   projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
-- **The configurable real objects of the AppContext** (a real object that is its own configuration model and names its
-  section with `[ConfigurableRealObject( "X" )]`) are configured at its root, in `"RealObjects"`
-  (`AppContextConfiguration.RealObjectsKey`): they model the external world that its Apps share (a database server). The
-  Builder projects `"RealObjects:X"` in each App whose type set holds the real object
-  (`AppContextConfiguration.ProjectRealObjects`), with the keys of the most specialized type of that App only and with
-  the `"$LOCK"` of the section: it is then a path of the App (its locks, its Compile values and its secrets are handled
-  like any other value), written at the same path in the host's `appsettings.json`. An App without the real object
-  receives nothing; `"RealObjects"` in an App is an error. `ConfigurableRealObjects.TryCollect` checks the rules of the
-  real objects of a type set (see `ConfigurableRealObjectAttribute`): the Builder, the engine and the tools share it.
+- **The configurable real objects of the AppContext** (an `IConfigurableRealObject` that names its section with
+  `[ConfigurableRealObject( "X" )]`: a real object that is its own configuration model) are the root keys of the
+  AppContext that are not structural (`AppContextConfiguration.StructuralKeys`: `"App"`, `"Apps"`, `"$schema"`): they
+  model the external world that its Apps share (a database server). The Builder projects `"X"` at the root of each App
+  whose type set holds the real object (`AppContextConfiguration.ProjectRealObjects`), with the keys of the most
+  specialized type of that App only and with the `"$LOCK"` of the section: it is then a root key of the App (its
+  locks, its Compile values and its secrets are handled like any other value), written at the same path in the host's
+  `appsettings.json`. An App without the real object receives nothing; a key of an App named like a real object that it
+  holds is an error, and so is a root key of the AppContext that is not a real object of one of its Apps (nothing at
+  this root is read by a host).
+- **One collector, one set of names:** `ConfigurableTypes.TryCollect` finds the configurable real objects and the
+  configurable singletons of a type set and checks their rules (the attribute goes with its interface; a
+  specialization keeps the name of its base, the most specialized type is the model: concrete, with a public
+  parameterless constructor): the Builder, the engine and the tools share it. A name is an identifier
+  (`ConfigurableTypes.IsValidName`), unique among both kinds (they share the root of the host's configuration), and
+  it is not a structural key nor a key that the host itself reads (`AppContextConfiguration.HostKeys`: `"Secrets"`,
+  `"Instance"`).
+- **The other root keys of an App are the ones of its host:** the Builder judges only what it owns (the structural
+  keys, the sections of the configurable types of the App, what its contributors handle). Any other root key
+  (`"Logging"`, `"CK-Monitoring"`, a section that a library of the host reads) is projected as it is, without an
+  error nor a warning: the Builder can't see what the host reads. The host's `architecture.md` lists them ("The other
+  root keys"): a misspelled section of a singleton appears there.
+- **An empty section of a configurable type is not projected:** it has no activation, so `"X": {}`, `"X": true` and a
+  section that the burnt values empty say nothing (in the section, an object emptied by a burnt value goes with it).
 - **The keys are case insensitive** (it is a configuration): a duplicate key (`Local` and `local`) is an error. The
   order of the Apps means nothing: the engine receives them sorted by name.
 - **The host's `appsettings.json` is a projection of its App, its run time keys only:** its content without the
@@ -83,7 +99,8 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   generated (its first line says so) and written only when it changes: edit the `ckonf.json`, not the projection.
 - **The host's `architecture.md` describes the App from its content,** with its compile time choices: its projects,
   its type set, its configurable types by package, then the sections that the contributors add
-  (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the real objects). It is
+  (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the real objects) and
+  the root keys that nothing of the App owns. It is
   generated next to the `appsettings.json` (written only when it changes, never a secret value): commit it, like the
   projection. A deployment's generated Builder writes the one of the deployed host, with a "The deployment" section
   (the facts of its manifest: the deployment, its publication, the names of its secrets, its values per deployment, its
@@ -115,7 +132,7 @@ the projection.
     // "PrimaryServer/Auth3.Jobs.App".
     "PrimaryServer": {
       "RootPath": "PrimaryServer",
-      "RealObjects": { "SqlServer": { ... } },
+      "SqlServer": { ... },
       "Apps": [ { "Name": "$Auth3", "Local": { ... } }, { "Name": "$Jobs", "Local": { ... } } ]
     },
     // The Builder "Front/Front.Builder"; its single App "$Front" is "Front/Auth3.Front.App".
@@ -127,7 +144,8 @@ the projection.
 ```
 
 - **An AppContext is keyed by its name:** letters, digits, `_`, `-` and `.` (no `$`: it is not a party), unique in the
-  solution. Its entry is its `ckonf.json` (`"RealObjects"`, `"App"` or `"Apps"`) and its optional `"RootPath"`.
+  solution. Its entry is its `ckonf.json` (`"App"` or `"Apps"`, its configurable real objects) and its optional
+  `"RootPath"` (in the `ckonf.json` of a Builder, `"RootPath"` is an error).
 - **`"RootPath"`** (empty by default: the root of the repository) is the folder of its projects, relative to the root,
   downward only (`..` is an error): its Builder is `{RootPath}/{Name}.Builder`, its Apps are
   `{RootPath}/{RelativeDomain}.{App name without '$'}.App` and `.Host` (`"AppProject"` and `"HostProject"` depart from
@@ -248,9 +266,10 @@ contributors) are `Init`. The configuration can only lower it:
   (`IAppBuilderContributor.ResolveSections`): an option is in the section of its owner, in each concrete owner of the App
   (the AppIdentity contributor resolves the options of the features and of the client features, the clients are the
   "Client" anchors). With a `Value`, another configured value is an error and an absent one is burnt with it.
-- **A `"$LOCK"` in the `"RealObjects"`** locks the values of the real objects in each App that receives them
-  (`AppContextConfiguration.RealObjectLocks`, projected by `AppContextConfiguration.ProjectRealObjects`); one that locks
-  a real object that no App holds is an error.
+- **A `"$LOCK"` of a configurable real object** (in its section, or at the root of the AppContext with a pattern that
+  starts with its name: `"$LOCK": { "SqlServer:DefaultDatabaseConnectionString": "Compile" }`) locks its values in
+  each App that receives them (`AppContextConfiguration.RealObjectLocks`, projected by
+  `AppContextConfiguration.ProjectRealObjects`); one that locks a real object that no App holds is an error.
 - **The errors:** an invalid level or pattern, a value that no code declares, a level above the capability of the code.
 
 The Builder applies them (`AppContextConfiguration.ApplyLocks`) once the contributors have contributed.
@@ -314,6 +333,8 @@ Then it receives an `AppBuilderContext`:
 - `IAppBuilderContributor.Contribute( monitor, context )` reads the `context.Apps` (an `AppConfiguration`: its name,
   its projects, its `Configuration` section with its projected real objects, its engine `BinPathConfiguration`), and
   completes the `context.EngineConfiguration` (what it deduces from the Apps).
+  - `AppConfiguration.ConfigurableTypeKeys` are the root keys that are the sections of the configurable types of the
+    App (the Builder declares them): a section that a contributor projects can't be named like one of them.
   - `AppConfiguration.AddCompileKey( path )` keeps a key out of the projection (what only the build reads: a type set).
   - `AppConfiguration.AddCompileValue( path )` declares a `[Compile]` value of a model: kept out of the projection and
     burnt (`BinPathConfiguration.CompiledValues`, a secret by its value): the run time reads it from the generated code.

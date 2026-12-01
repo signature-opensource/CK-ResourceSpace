@@ -51,9 +51,12 @@ sealed partial class CachedType
             success = false;
         }
         var t = Type;
-        if( !t.IsClass || t.IsAbstract || _isDelegate || !typeof( IResourceGroup ).IsAssignableFrom( t ) )
+        // A configurable package (a configurable type with an activation) is a package. The rules of the two other kinds
+        // (a configurable real object, a configurable singleton) are the ones of ConfigurableTypes.TryCollect.
+        if( attr is IConfigurablePackageAttribute
+            && (!t.IsClass || t.IsAbstract || _isDelegate || !typeof( IResourceGroup ).IsAssignableFrom( t )) )
         {
-            monitor.Error( $"Type '{CSharpName}' is decorated with [{attrName}] but it is not a package (a concrete IResourceGroup): only a package is a configurable type." );
+            monitor.Error( $"Type '{CSharpName}' is decorated with [{attrName}] but it is not a package (a concrete IResourceGroup): only a package is a configurable package." );
             success = false;
         }
         if( !ICachedType.IsValidConfigurationName( attr.Name ) )

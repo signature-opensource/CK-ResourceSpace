@@ -83,15 +83,23 @@ like `IsTypeDefiner`.
 
 ## Configurable types and optionality
 `ICachedType.TryGetConfigurableType( monitor, out IConfigurableTypeAttribute? configurable )` computes once whether a type is a
-configurable type: the configuration names it (the key of its section), configures it and switches it (see
-[CK.ResourceSpace.Abstractions](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.ResourceSpace.Abstractions/README.md#configurable-types)).
+configurable type: the configuration names it (the key of its section) and configures it (see
+[CK.Abstractions](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.Abstractions/Configuration/README.md)).
+There are two families:
+- a **configurable package** (`IConfigurablePackageAttribute`: a feature of a party, a feature of a client, an option) has an
+  activation: the configuration also switches it (opt-in, or opt-out);
+- a **configurable real object** (`[ConfigurableRealObject]`) and a **configurable singleton** (`[ConfigurableSingleton]`) have none:
+  they are dependency-free configuration objects that are their own model.
+
 The attribute is read on the type itself, never inherited: the name is a contract of the configuration. The first call logs the
-invalid declarations and returns false (this is memorized): more than one attribute, a type that is not a package (a concrete
-`IResourceGroup`), an invalid name (`ICachedType.IsValidConfigurationName`: letters, digits and dots, starting with a letter).
+invalid declarations and returns false (this is memorized): more than one attribute, a configurable package that is not a package
+(a concrete `IResourceGroup`), an invalid name (`ICachedType.IsValidConfigurationName`: letters, digits and dots, starting with a
+letter). The rules of the two kinds without an activation (their interface, their specializations, their reserved names) are the
+ones of `ConfigurableTypes.TryCollect` (CK.Engine.Configuration): they are rules of a type set.
 
 `ICachedType.IsOptional` is the optionality of a package: the closest class (the type or one of its base classes) decorated with
-`IOptionalResourceGroupAttribute` has only optional ones. A configurable type is optional when it is opt-in (its `OptOut` is false: the
-`IConfigurableTypeAttribute` is an `IOptionalResourceGroupAttribute`): one rule for every package. This optionality lets an assembly
-offer more than what an application eventually uses while keeping the unused code out.
+`IOptionalResourceGroupAttribute` has only optional ones. A configurable package is optional when it is opt-in (its `OptOut` is false:
+the `IConfigurablePackageAttribute` is an `IOptionalResourceGroupAttribute`): one rule for every package. This optionality lets an
+assembly offer more than what an application eventually uses while keeping the unused code out.
 
 Both read the attribute data first (no instantiation): the attributes are instantiated only on the type that declares one.

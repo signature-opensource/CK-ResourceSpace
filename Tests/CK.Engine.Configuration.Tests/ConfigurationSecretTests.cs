@@ -181,11 +181,9 @@ public class ConfigurationSecretTests
     {
         var app = Load( """
             {
-              "RealObjects": {
-                "SqlServer": {
-                  "DefaultDatabaseConnectionString": { "$SECRET": "Db" },
-                  "$LOCK": { "DefaultDatabaseConnectionString": "Compile" }
-                }
+              "SqlServer": {
+                "DefaultDatabaseConnectionString": { "$SECRET": "Db" },
+                "$LOCK": { "DefaultDatabaseConnectionString": "Compile" }
               },
               "App": { "FullName": "Sample/$Back" }
             }
@@ -194,12 +192,12 @@ public class ConfigurationSecretTests
         // What the builder does: the section is projected in the App that holds the real object, read at start.
         app.ProjectRealObjects( TestHelper.Monitor, a => new Dictionary<string, IReadOnlyCollection<string>> { { "SqlServer", ["DefaultDatabaseConnectionString"] } } )
            .ShouldBeTrue();
-        back.DeclareInitSection( "RealObjects:SqlServer" );
+        back.DeclareInitSection( "SqlServer" );
         app.CheckSecrets( TestHelper.Monitor ).ShouldBeTrue();
         app.ApplyLocks( TestHelper.Monitor, secrets: Secrets( ("Db", "Server=.;Database=Db") ) ).ShouldBeTrue();
         // The value of the secret is burnt at the path of the value, the handle is neither burnt nor written.
-        back.BinPathConfiguration.CompiledValues.ShouldHaveSingleItem().ShouldBe( new( "RealObjects:SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" ) );
-        back.BurntHandles.ShouldBe( ["RealObjects:SqlServer:DefaultDatabaseConnectionString:$SECRET"] );
+        back.BinPathConfiguration.CompiledValues.ShouldHaveSingleItem().ShouldBe( new( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" ) );
+        back.BurntHandles.ShouldBe( ["SqlServer:DefaultDatabaseConnectionString:$SECRET"] );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         var text = File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) );
         text.ShouldNotContain( "$SECRET" );

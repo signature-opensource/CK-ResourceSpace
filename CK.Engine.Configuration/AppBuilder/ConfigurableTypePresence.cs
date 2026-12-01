@@ -8,15 +8,14 @@ namespace CK.Setup;
 /// builder and for the engine (<c>ReadConfiguration</c> of the scopes of the run):
 /// <list type="bullet">
 ///     <item>
-///     A configurable type (a feature, an option: <see cref="IConfigurableTypeAttribute"/>) is opt-in or opt-out
+///     A configurable package (a feature, an option: <see cref="IConfigurablePackageAttribute"/>) is opt-in or opt-out
 ///     (<see cref="IsPresent"/>): its key is <c>false</c>, it is disabled; its key is <c>true</c> or a section
 ///     (<c>"X": {}</c> included), it is enabled; without key, it is enabled when it is opt-out.
 ///     </item>
 ///     <item>
-///     A singleton (a type that declares its section with <see cref="ConfigurationSectionAttribute"/>) and a
-///     configurable real object (<see cref="ConfigurableRealObjectAttribute"/>) have no activation
-///     (<see cref="CheckWithoutActivation"/>): a section, <c>true</c> or no key, it applies (with its defaults without a
-///     section); <c>false</c> is an error.
+///     A configurable singleton (<see cref="ConfigurableSingletonAttribute"/>) and a configurable real object
+///     (<see cref="ConfigurableRealObjectAttribute"/>) have no activation (<see cref="CheckWithoutActivation"/>): a
+///     section, <c>true</c> or no key, it applies (with its defaults without a section); <c>false</c> is an error.
 ///     </item>
 /// </list>
 /// The rules apply to the types of the set only: a key never brings its type in.
@@ -27,7 +26,7 @@ public static class ConfigurableTypePresence
     /// Gets whether a configurable type is enabled (see <see cref="ConfigurableTypePresence"/>).
     /// </summary>
     /// <param name="key">The key of the type in its configuration, null when the configuration has no such key.</param>
-    /// <param name="optOut">Whether the type is opt-out (<see cref="IConfigurableTypeAttribute.OptOut"/>).</param>
+    /// <param name="optOut">Whether the type is opt-out (<see cref="IConfigurablePackageAttribute.OptOut"/>).</param>
     /// <returns>True when the type is enabled.</returns>
     public static bool IsPresent( IConfigurationSection? key, bool optOut )
     {

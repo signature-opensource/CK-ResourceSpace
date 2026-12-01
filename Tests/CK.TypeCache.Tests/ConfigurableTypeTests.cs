@@ -10,7 +10,7 @@ namespace CK.TypeCache.Tests;
 public class ConfigurableTypeTests
 {
     [AttributeUsage( AttributeTargets.Class, AllowMultiple = true, Inherited = true )]
-    sealed class ConfigurableAttribute : Attribute, IConfigurableTypeAttribute
+    sealed class ConfigurableAttribute : Attribute, IConfigurablePackageAttribute
     {
         public ConfigurableAttribute( string name )
         {
@@ -64,6 +64,13 @@ public class ConfigurableTypeTests
     [Configurable( "One" ), Configurable( "Two" )]
     public class TwoNames : IResourceGroup { }
 
+    // The two kinds without an activation: they are not packages.
+    [ConfigurableRealObject( "Db" )]
+    public class DbServer : IConfigurableRealObject { }
+
+    [ConfigurableSingleton( "Runner" )]
+    public class RunnerSettings : IConfigurableSingletonAutoService { }
+
     static IConfigurableTypeAttribute? Get( GlobalTypeCache cache, Type t )
     {
         cache.Get( t ).TryGetConfigurableType( TestHelper.Monitor, out var c ).ShouldBeTrue();
@@ -71,19 +78,33 @@ public class ConfigurableTypeTests
     }
 
     [Test]
-    public void a_configurable_type_has_a_name_and_is_opt_in_or_opt_out()
+    public void a_configurable_package_has_a_name_and_is_opt_in_or_opt_out()
     {
         var cache = new GlobalTypeCache();
-        var o = Get( cache, typeof( OptionalFeature ) ).ShouldNotBeNull();
+        var o = Get( cache, typeof( OptionalFeature ) ).ShouldBeAssignableTo<IConfigurablePackageAttribute>().ShouldNotBeNull();
         o.Name.ShouldBe( "Http.Endpoint" );
         o.OptOut.ShouldBeFalse();
-        Get( cache, typeof( DefaultFeature ) ).ShouldNotBeNull().OptOut.ShouldBeTrue();
+        Get( cache, typeof( DefaultFeature ) ).ShouldBeAssignableTo<IConfigurablePackageAttribute>().ShouldNotBeNull().OptOut.ShouldBeTrue();
         Get( cache, typeof( PlainPackage ) ).ShouldBeNull();
         Get( cache, typeof( SpecializedFeature ) ).ShouldBeNull();
     }
 
     [Test]
-    public void an_opt_in_configurable_type_is_optional()
+    public void a_configurable_real_object_and_a_configurable_singleton_are_configurable_types_without_activation()
+    {
+        var cache = new GlobalTypeCache();
+        var db = Get( cache, typeof( DbServer ) ).ShouldNotBeNull();
+        db.Name.ShouldBe( "Db" );
+        db.ShouldNotBeAssignableTo<IConfigurablePackageAttribute>();
+        cache.Get( typeof( DbServer ) ).IsOptional.ShouldBeFalse();
+        var runner = Get( cache, typeof( RunnerSettings ) ).ShouldNotBeNull();
+        runner.Name.ShouldBe( "Runner" );
+        runner.ShouldNotBeAssignableTo<IConfigurablePackageAttribute>();
+        cache.Get( typeof( RunnerSettings ) ).IsOptional.ShouldBeFalse();
+    }
+
+    [Test]
+    public void an_opt_in_configurable_package_is_optional()
     {
         var cache = new GlobalTypeCache();
         cache.Get( typeof( OptionalFeature ) ).IsOptional.ShouldBeTrue();

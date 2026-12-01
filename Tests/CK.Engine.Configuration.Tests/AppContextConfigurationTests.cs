@@ -267,9 +267,7 @@ public class AppContextConfigurationTests
     [TestCase( """{ "App": { "Name": "" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "Back" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "$Back", "name": "Back" } }""", "Duplicate key 'App:name'" )]
-    [TestCase( """{ "Other": 1, "App": { "Name": "$Back" } }""", "Unknown key 'Other'" )]
-    [TestCase( """{ "ProjectCompileKeys": true, "App": { "Name": "$Back" } }""", "Unknown key 'ProjectCompileKeys'" )]
-    [TestCase( """{ "Aspects": { "SqlServer": {} }, "App": { "Name": "$Back" } }""", "Unknown key 'Aspects'" )]
+    [TestCase( """{ "Other": 1, "App": { "Name": "$Back" } }""", "Invalid \"Other\" in" )]
     public void invalid_configurations_are_errors( string ckonf, string expected )
     {
         var builder = CreateSolution( ckonf, "Back" );
@@ -282,15 +280,16 @@ public class AppContextConfigurationTests
     }
 
     [Test]
-    public void the_singletons_keep_their_path_in_the_host()
+    public void the_configurable_singletons_are_root_keys_of_the_App_and_of_its_host()
     {
         var builder = CreateSolution( """
             {
               "App": {
                   "Name": "$Back",
                   "FullName": "Sample/$Back",
-                  "Singletons": { "CrisExecutionHost": { "ParallelRunnerCount": 4 }, "Globalization": { "ActiveCultures": "fr, en", "Other": 1 } },
-                  "$LOCK": { "Singletons:CrisExecutionHost:ParallelRunnerCount": "Compile" },
+                  "CrisExecutionHost": { "ParallelRunnerCount": 4 },
+                  "Globalization": { "ActiveCultures": "fr, en", "Other": 1 },
+                  "$LOCK": { "CrisExecutionHost:ParallelRunnerCount": "Compile" },
                   "Logging": { "LogLevel": { "Default": "Warning" } }
               }
             }
@@ -298,50 +297,94 @@ public class AppContextConfigurationTests
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps.Single();
         back.ProjectInSection( "FullName", "CK-AppIdentity" );
-        // The Compile values of a singleton are compile keys (their path is in the App).
-        back.AddCompileValue( "Singletons:Globalization:ActiveCultures" );
+        // What the builder does for the configurable singletons of the App: it declares their keys, and the Compile
+        // values of their model are compile keys.
+        back.DeclareConfigurableTypeKey( "CrisExecutionHost" );
+        back.DeclareConfigurableTypeKey( "Globalization" );
+        back.AddCompileValue( "Globalization:ActiveCultures" );
         // A key of a singleton has the same path in the host.
-        back.ToHostPath( "Singletons:CrisExecutionHost:ParallelRunnerCount" ).ShouldBe( "Singletons:CrisExecutionHost:ParallelRunnerCount" );
+        back.ToHostPath( "CrisExecutionHost:ParallelRunnerCount" ).ShouldBe( "CrisExecutionHost:ParallelRunnerCount" );
         back.ToHostPath( "FullName" ).ShouldBe( "CK-AppIdentity:FullName" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Singletons", "Logging"] );
-        projected["Singletons:CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
-        projected["Singletons:Globalization:ActiveCultures"].ShouldBeNull( "A Compile value is not projected." );
-        projected["Singletons:Globalization:Other"].ShouldBe( "1" );
-        projected.TryGetSection( "CrisExecutionHost" ).ShouldBeNull();
-        projected.TryGetSection( "Globalization" ).ShouldBeNull();
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "CrisExecutionHost", "Globalization", "Logging"] );
+        projected["CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
+        projected["Globalization:ActiveCultures"].ShouldBeNull( "A Compile value is not projected." );
+        projected["Globalization:Other"].ShouldBe( "1" );
         // The "$LOCK" are removed from the configuration of the AppContext that the engine receives.
         app.Configuration.Path.ShouldBe( "ckonf" );
-        app.Configuration["App:Singletons:CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
+        app.Configuration["App:CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
         app.Configuration.TryGetSection( "App:$LOCK" ).ShouldBeNull();
+
+        // The root keys that nothing of the App owns are the ones of the host: projected as they are, and listed.
+        var architecture = File.ReadAllText( back.HostProjectPath.AppendPart( AppContextConfiguration.ArchitectureFileName ) );
+        architecture.ShouldContain( "## The other root keys" );
+        architecture.ShouldContain( "`Logging`" );
+        architecture.ShouldNotContain( "`Globalization`" );
+        architecture.ShouldNotContain( "`FullName`" );
+        architecture.ShouldNotContain( "`Name`" );
     }
 
     [Test]
-    public void the_Singletons_must_be_an_object()
+    public void a_section_of_a_configurable_type_that_says_nothing_is_not_projected()
     {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Singletons": true } }""", "Back" );
+        var builder = CreateSolution( """
+            {
+              "App": {
+                  "Name": "$Back",
+                  "Emptied": { "Culture": "fr", "Nested": { "Burnt": 1 } },
+                  "Kept": { "Culture": "fr", "Nested": { "Burnt": 1 }, "Items": [ { "Burnt": 1 } ], "Other": {} },
+                  "Empty": {},
+                  "Defaults": true,
+                  "HostSection": {}
+              }
+            }
+            """, "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
+        var back = app.Apps.Single();
+        foreach( var name in new[] { "Emptied", "Kept", "Empty", "Defaults", "Absent" } ) back.DeclareConfigurableTypeKey( name );
+        back.AddCompileValue( "Emptied:Culture" );
+        back.AddCompileValue( "Emptied:Nested:Burnt" );
+        back.AddCompileValue( "Kept:Nested:Burnt" );
+        back.AddCompileValue( "Kept:Items:0:Burnt" );
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+
+        var text = File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) );
+        var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", text );
+        // A configurable type has no activation: its section is not written when it is empty, true, or emptied by the
+        // values that the build burns. What the host reads is its own business.
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["Kept", "HostSection"] );
+        // An object that the removal empties is removed with it; an item of an array and an empty object of the
+        // configuration are kept.
+        projected.GetRequiredSection( "Kept" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Culture", "Items", "Other"] );
+        text.ShouldNotContain( "Burnt" );
+    }
+
+    [Test]
+    public void a_configurable_type_and_a_projected_section_can_not_share_a_name()
+    {
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "FullName": "Sample/$Back" } }""", "Back" );
+        var app = Load( builder, out _ ).ShouldNotBeNull();
+        var back = app.Apps[0];
+        back.DeclareConfigurableTypeKey( "Identity" );
+        back.ProjectInSection( "FullName", "identity" );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "must be an object" ) );
+            texts.ShouldContain( t => t.Contains( "is the section of a configurable type of the App: a name has one owner." ) );
         }
-    }
 
-    [Test]
-    public void a_root_key_of_the_App_does_not_clash_with_a_singleton()
-    {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Globalization": { "A": 1 }, "Singletons": { "Globalization": { "B": 2 }, "Sample": {} } } }""", "Back" );
-        var app = Load( builder, out _ ).ShouldNotBeNull();
-        var back = app.Apps[0];
-        back.ProjectValue( "Sample:ConnectionString", "Server=.;Database=Db" );
-        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
-        var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected["Globalization:A"].ShouldBe( "1" );
-        projected["Singletons:Globalization:B"].ShouldBe( "2" );
-        projected["Sample:ConnectionString"].ShouldBe( "Server=.;Database=Db" );
+        builder = CreateSolution( """{ "App": { "Name": "$Back" } }""", "Back" );
+        app = Load( builder, out _ ).ShouldNotBeNull();
+        back = app.Apps[0];
+        back.DeclareConfigurableTypeKey( "Sample" );
+        back.ProjectValue( "sample:ConnectionString", "Server=.;Database=Db" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "is the section of a configurable type of the App: a name has one owner." ) );
+        }
     }
 
     [Test]

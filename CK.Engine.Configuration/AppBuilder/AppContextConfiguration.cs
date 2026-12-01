@@ -13,7 +13,7 @@ namespace CK.Setup;
 /// <summary>
 /// The configuration of an AppContext, read from the "ckonf.json" of its Builder (the "{Name}.Builder" project): its App
 /// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", an array of Apps named after their party:
-/// "$Jobs"), and its configurable real objects ("RealObjects": the external world that its Apps share). It is the future root of the
+/// "$Jobs"), and its configurable real objects (its other root keys: the external world that its Apps share). It is the future root of the
 /// engine: the engine still receives an <see cref="EngineConfiguration"/>, that this projects (a BinPath per App, named
 /// after its ".App" project, the root of an optional "CKSetup.xml" for the engine aspects that are not deduced yet).
 /// <para>
@@ -83,6 +83,19 @@ public sealed partial class AppContextConfiguration
         {
             b.Append( "## " ).Append( title ).Append( nl ).Append( nl ).Append( markdown.ReplaceLineEndings( nl ).Trim( '\r', '\n' ).TrimEnd() ).Append( nl ).Append( nl );
         }
+        // The root keys that nothing of the App owns: the builder trusts them (the host, or a library, reads them).
+        var others = appNode.Select( kv => kv.Key )
+                            .Where( k => !k.StartsWith( '$' )
+                                         && !AppStructuralKeys.Contains( k )
+                                         && !a.ConfigurableTypeKeys.Contains( k )
+                                         && !a.ProjectedSections.ContainsKey( k ) )
+                            .ToList();
+        if( others.Count > 0 )
+        {
+            b.Append( "## The other root keys" ).Append( nl ).Append( nl )
+             .Append( "The App owns none of them (no configurable type, no structural key): they are the sections that its host reads." ).Append( nl ).Append( nl )
+             .Append( string.Join( ", ", others.Select( k => $"`{k}`" ) ) ).Append( nl ).Append( nl );
+        }
         return b.ToString().TrimEnd() + nl;
     }
 
@@ -90,38 +103,55 @@ public sealed partial class AppContextConfiguration
     static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "Assemblies",
                                          "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles"];
 
+    /// <summary>
+    /// Gets the structural keys of the root of an AppContext (case insensitive): its <c>"App"</c> or its <c>"Apps"</c>,
+    /// and its <c>"RootPath"</c> in the central configuration of a solution. Its other root keys are the sections of its
+    /// configurable real objects (see <see cref="ConfigurableRealObjectAttribute"/>).
+    /// </summary>
+    public static IReadOnlySet<string> StructuralKeys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
+    {
+        "App", "Apps", CentralConfiguration.RootPathKey, "$schema"
+    };
+
+    /// <summary>
+    /// Gets the structural keys of an App (case insensitive): its compile time keys (its name, its projects, its type set:
+    /// they are never projected in the host's "appsettings.json") and the keys of a fleet (<c>"InstanceCount"</c>,
+    /// <c>"Instances"</c>, <c>"MaxInstanceCount"</c>: the host reads them). The other root keys of an App are the sections
+    /// of its configurable types, what its contributors handle, and the sections that its host reads.
+    /// </summary>
+    public static IReadOnlySet<string> AppStructuralKeys { get; } = new HashSet<string>(
+        _appKeys.Concat( [ConfigurationTemplate.InstanceCountKey, ConfigurationTemplate.InstancesKey, ConfigurationTemplate.MaxInstanceCountKey] ),
+        StringComparer.OrdinalIgnoreCase );
+
+    /// <summary>
+    /// Gets the root keys of the configuration of a host that the host itself reads (case insensitive): the values of
+    /// its secrets (<see cref="ConfigurationSecret.SectionName"/>) and the instance of a fleet (<c>"Instance"</c>). No
+    /// configurable type can be named like them.
+    /// </summary>
+    public static IReadOnlySet<string> HostKeys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
+    {
+        ConfigurationSecret.SectionName, "Instance"
+    };
+
     static readonly JsonSerializerOptions _writeOptions = new JsonSerializerOptions
     {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    /// <summary>
-    /// The key of the singletons in an App: <c>"Singletons:X"</c> is the section of the singleton "X" (see
-    /// <see cref="ConfigurationSectionAttribute"/>), written as is in the host's "appsettings.json": the run time reads
-    /// <c>"Singletons:X"</c> too.
-    /// </summary>
-    public const string SingletonsKey = "Singletons";
-
-    /// <summary>
-    /// The key of the configurable real objects at the root of the AppContext: <c>"RealObjects:X"</c> is the section of
-    /// the real object "X" (see <see cref="ConfigurableRealObjectAttribute"/>), projected in each App whose type set holds
-    /// it (see <see cref="ProjectRealObjects"/>) at the same path: its host reads <c>"RealObjects:X"</c> too.
-    /// </summary>
-    public const string RealObjectsKey = "RealObjects";
-
     readonly NormalizedPath _builderFolder;
     readonly ImmutableConfigurationSection _configuration;
     readonly IReadOnlyList<JsonObject> _appNodes;
     readonly IReadOnlyList<AppConfiguration> _apps;
-    readonly JsonObject? _realObjectsNode;
+    // The sections of the configurable real objects: the root keys that are not structural.
+    readonly JsonObject _realObjectsNode;
     readonly IReadOnlyList<ConfigurationLockEntry> _realObjectLocks;
 
     AppContextConfiguration( NormalizedPath builderFolder,
                              ImmutableConfigurationSection configuration,
                              IReadOnlyList<JsonObject> appNodes,
                              IReadOnlyList<AppConfiguration> apps,
-                             JsonObject? realObjectsNode,
+                             JsonObject realObjectsNode,
                              IReadOnlyList<ConfigurationLockEntry> realObjectLocks )
     {
         _builderFolder = builderFolder;
@@ -211,31 +241,28 @@ public sealed partial class AppContextConfiguration
         if( locks.Count > 0 ) section = ImmutableConfigurationSection.CreateFromJson( section.Path, root.ToJsonString() );
 
         bool success = true;
-        foreach( var c in section.GetChildren() )
+        // The root keys that are not structural are the sections of the configurable real objects, by their name: the
+        // builder checks that an App holds each of them once the type sets are known.
+        var realObjectsNode = new JsonObject( new JsonNodeOptions { PropertyNameCaseInsensitive = true } );
+        foreach( var (key, value) in root )
         {
-            if( c.Key is not ("App" or "Apps" or RealObjectsKey or "$schema") )
+            if( key.Equals( CentralConfiguration.RootPathKey, StringComparison.OrdinalIgnoreCase ) )
             {
-                monitor.Error( $"Unknown key '{c.Key}' in '{file}': the root has App (or Apps) and {RealObjectsKey}." );
+                monitor.Error( $"Unexpected \"{key}\" in '{file}': it is a key of an AppContext in the central configuration only (the folder of its projects)." );
                 success = false;
+                continue;
             }
-        }
-        var realObjectsNode = root[RealObjectsKey];
-        if( realObjectsNode != null && realObjectsNode is not JsonObject )
-        {
-            monitor.Error( $"\"{RealObjectsKey}\" in '{file}' must be an object: the configurable real objects are keyed by their name." );
-            success = false;
+            if( StructuralKeys.Contains( key ) ) continue;
+            if( value is not JsonObject && value?.GetValueKind() is not (System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False) )
+            {
+                monitor.Error( $"Invalid \"{key}\" in '{file}': the root of an AppContext has its App (or its Apps) and the sections of its configurable real objects (an object, or true for the defaults)." );
+                success = false;
+                continue;
+            }
+            realObjectsNode[key] = value.DeepClone();
         }
         var declaredApps = CkonfReader.ReadApps( monitor, file, CkonfReader.DefaultAppName( CkonfReader.AppContextNameOf( builderFolder ) ), root, section );
         if( declaredApps == null ) return null;
-        foreach( var (_, a, node) in declaredApps )
-        {
-            var own = node.Select( kv => kv.Key ).FirstOrDefault( k => k.Equals( RealObjectsKey, StringComparison.OrdinalIgnoreCase ) );
-            if( own != null )
-            {
-                monitor.Error( $"\"{a.Path}:{own}\" in '{file}': the configurable real objects are configured by the AppContext (\"{RealObjectsKey}\" at its root), for all its Apps." );
-                success = false;
-            }
-        }
         if( ckSetup != null && ckSetup.Elements( EngineConfiguration.xBinPaths ).Elements().Any() )
         {
             monitor.Error( $"The \"CKSetup.xml\" of '{builderFolder}' defines BinPaths: with a '{FileName}', the BinPaths are its \"Apps\" (the \"CKSetup.xml\" may only define the engine aspects that are not deduced yet)." );
@@ -285,21 +312,26 @@ public sealed partial class AppContextConfiguration
         var e = engineConfiguration;
         var appConfigurations = apps.Select( a => new AppConfiguration( a.Name, a.App, a.Host, a.Section, e.FindRequiredBinPath( a.BinPathName ) ) )
                                     .ToArray();
-        // The "$LOCK" of an App are its own; the ones of the configurable real objects are projected with their sections in
-        // the Apps (ProjectRealObjects).
+        // The "$LOCK" of an App are its own; the ones of the configurable real objects (at the root of the AppContext, or
+        // in the section of a real object) are projected with their sections in the Apps (ProjectRealObjects).
         var realObjectLocks = new List<ConfigurationLockEntry>();
-        var realObjects = $"{section.Path}:{RealObjectsKey}";
         foreach( var l in locks )
         {
             var app = appConfigurations.FirstOrDefault( a => IsUnder( l.ObjectPath, a.Configuration.Path ) );
             if( app != null ) app.AddLock( l );
-            else if( IsUnder( l.ObjectPath, realObjects ) )
+            else if( realObjectsNode.Any( kv => IsUnder( l.ObjectPath, $"{section.Path}:{kv.Key}" ) ) )
             {
+                realObjectLocks.Add( l );
+            }
+            else if( l.ObjectPath.Equals( section.Path, StringComparison.OrdinalIgnoreCase )
+                     && realObjectsNode.Any( kv => kv.Key.Equals( l.Pattern.Split( ':' )[0], StringComparison.OrdinalIgnoreCase ) ) )
+            {
+                // At the root of the AppContext, a pattern starts with the name of a configurable real object.
                 realObjectLocks.Add( l );
             }
             else
             {
-                monitor.Error( $"{l} is outside the Apps and the configurable real objects: a \"$LOCK\" restricts the values of an App or of a configurable real object." );
+                monitor.Error( $"{l} is outside the Apps and the configurable real objects: a \"$LOCK\" restricts the values of an App or of a configurable real object (at the root of the AppContext, its pattern starts with the name of one)." );
                 success = false;
             }
         }
@@ -308,7 +340,7 @@ public sealed partial class AppContextConfiguration
                                             section,
                                             apps.Select( a => a.Node ).ToArray(),
                                             appConfigurations,
-                                            (JsonObject?)root[RealObjectsKey]?.DeepClone(),
+                                            realObjectsNode,
                                             realObjectLocks );
 
         static bool IsUnder( string path, string prefix ) => path.Equals( prefix, StringComparison.OrdinalIgnoreCase )
@@ -418,12 +450,17 @@ public sealed partial class AppContextConfiguration
             var a = _apps[i];
             var node = (JsonObject)_appNodes[i].DeepClone();
             foreach( var k in _appKeys ) node.Remove( k );
-            foreach( var path in a.CompileKeys ) Remove( node, path.Split( ':' ) );
+            foreach( var path in a.CompileKeys ) Remove( node, path.Split( ':' ), a.ConfigurableTypeKeys );
             // A declaration that the removal emptied stays: it is written as true.
             foreach( var path in a.DeclarationKeys ) KeepDeclaration( node, path.Split( ':' ) );
             // The burnt values are in the generated code, not in the file.
-            foreach( var path in a.BurntKeys ) Remove( node, path.Split( ':' ) );
-            if( !CheckSingletons( monitor, a, node ) || !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
+            foreach( var path in a.BurntKeys ) Remove( node, path.Split( ':' ), a.ConfigurableTypeKeys );
+            // A configurable type has no activation: an empty section (or true) says nothing, it is not written.
+            foreach( var key in node.Select( kv => kv.Key ).Where( a.ConfigurableTypeKeys.Contains ).ToList() )
+            {
+                if( node[key] is JsonObject { Count: 0 } || node[key]?.GetValueKind() is JsonValueKind.True ) node.Remove( key );
+            }
+            if( !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
             {
                 success = false;
                 continue;
@@ -453,20 +490,35 @@ public sealed partial class AppContextConfiguration
         }
 
         // A value in an array is kept: removing it would shift the indices of the next ones.
-        static void Remove( JsonObject o, string[] path )
+        // In the section of a configurable type, an object that the removal empties is removed with it (an item of an
+        // array is kept): the section itself is removed once it is empty.
+        static void Remove( JsonObject o, string[] path, IReadOnlySet<string> configurableTypeKeys )
         {
             JsonNode? n = o;
+            var emptied = configurableTypeKeys.Contains( path[0] ) ? new List<(JsonObject Parent, string Key)>() : null;
             for( int i = 0; i < path.Length - 1; ++i )
             {
-                n = n switch
+                var next = n switch
                 {
                     JsonObject obj => obj[path[i]],
                     JsonArray a when int.TryParse( path[i], out var idx ) && idx >= 0 && idx < a.Count => a[idx],
                     _ => null
                 };
-                if( n == null ) return;
+                if( next == null ) return;
+                if( emptied != null )
+                {
+                    // The root key is handled once all the removals are done.
+                    if( n is not JsonObject p ) emptied.Clear();
+                    else if( i > 0 ) emptied.Add( (p, path[i]) );
+                }
+                n = next;
             }
-            if( n is JsonObject parent ) parent.Remove( path[^1] );
+            if( n is not JsonObject parent || !parent.Remove( path[^1] ) || emptied == null ) return;
+            for( int i = emptied.Count - 1; i >= 0 && n is JsonObject { Count: 0 }; --i )
+            {
+                emptied[i].Parent.Remove( emptied[i].Key );
+                n = emptied[i].Parent;
+            }
         }
 
         static void KeepDeclaration( JsonObject o, string[] path )
@@ -498,6 +550,12 @@ public sealed partial class AppContextConfiguration
                     success = false;
                     continue;
                 }
+                if( a.ConfigurableTypeKeys.Contains( parts[0] ) )
+                {
+                    monitor.Error( $"The root section '{parts[0]}' in which '{path}' is projected for {a} is the section of a configurable type of the App: a name has one owner." );
+                    success = false;
+                    continue;
+                }
                 var o = node;
                 for( int i = 0; i < parts.Length - 1; ++i )
                 {
@@ -513,15 +571,6 @@ public sealed partial class AppContextConfiguration
             return success;
         }
 
-        // The sections of the singletons ("Singletons:X") are written as is: the run time reads them at the same path.
-        static bool CheckSingletons( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
-        {
-            var singletonsKey = node.Select( kv => kv.Key ).FirstOrDefault( k => k.Equals( SingletonsKey, StringComparison.OrdinalIgnoreCase ) );
-            if( singletonsKey == null || node[singletonsKey] is JsonObject ) return true;
-            monitor.Error( $"\"{a.Configuration.Path}:{singletonsKey}\" must be an object: the singletons are keyed by their section name." );
-            return false;
-        }
-
         // The keys projected in a section are moved in it, in their order in the App. The section can't be a key of the
         // App itself.
         static bool MoveInSections( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
@@ -532,6 +581,11 @@ public sealed partial class AppContextConfiguration
                 if( node.ContainsKey( sectionName ) )
                 {
                     monitor.Error( $"The key '{sectionName}' of {a} is the section in which keys are projected: it can't be a key of the App." );
+                    success = false;
+                }
+                else if( a.ConfigurableTypeKeys.Contains( sectionName ) )
+                {
+                    monitor.Error( $"The section '{sectionName}' in which keys of {a} are projected is the section of a configurable type of the App: a name has one owner." );
                     success = false;
                 }
             }

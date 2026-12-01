@@ -26,7 +26,7 @@ namespace CK.Setup;
 ///   "AppContexts": {
 ///     // The Builder is "PrimaryServer/PrimaryServer.Builder", the Apps are "PrimaryServer/Auth3.Auth3.App" (and ".Host")
 ///     // and "PrimaryServer/Auth3.Jobs.App".
-///     "PrimaryServer": { "RootPath": "PrimaryServer", "RealObjects": { ... }, "Apps": [ { "Name": "$Auth3", ... }, { "Name": "$Jobs", ... } ] },
+///     "PrimaryServer": { "RootPath": "PrimaryServer", "SqlServer": { ... }, "Apps": [ { "Name": "$Auth3", ... }, { "Name": "$Jobs", ... } ] },
 ///     // The Builder is "Worker/Worker.Builder", its single App is "$Worker" ("Worker/Auth3.Worker.App").
 ///     "Worker": { "RootPath": "Worker", "App": { "Local": { ... } } }
 ///   },

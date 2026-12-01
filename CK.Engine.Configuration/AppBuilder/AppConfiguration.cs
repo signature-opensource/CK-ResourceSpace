@@ -29,6 +29,7 @@ public sealed class AppConfiguration
     readonly HashSet<string> _perDeploymentKeys;
     readonly HashSet<(string Kind, string Path)> _perDeploymentPartyKeys;
     readonly List<(string Title, string Markdown)> _architecture;
+    readonly HashSet<string> _configurableTypeKeys = new( StringComparer.OrdinalIgnoreCase );
 
     /// <summary>
     /// Initializes a new App. The builder creates them from "ckonf.json"; this is public for the tests of the contributors.
@@ -85,7 +86,7 @@ public sealed class AppConfiguration
     /// information.
     /// <para>
     /// The sections of the configurable real objects of its type set are projected in it by the builder, from the
-    /// <c>"RealObjects"</c> of the AppContext (see <see cref="AppContextConfiguration.ProjectRealObjects"/>).
+    /// root of the AppContext (see <see cref="AppContextConfiguration.ProjectRealObjects"/>).
     /// </para>
     /// </summary>
     public ImmutableConfigurationSection Configuration { get; internal set; }
@@ -103,6 +104,23 @@ public sealed class AppConfiguration
     /// set what they need).
     /// </summary>
     public IReadOnlyCollection<Type> ConfigurableTypes { get; set; } = [];
+
+    /// <summary>
+    /// Declares a root key of the <see cref="Configuration"/> that is the section of a configurable type of this App (a
+    /// configurable singleton, or a configurable real object projected from the AppContext). The builder declares them;
+    /// this is public for the tests. The root keys that nothing owns are the host's: the builder trusts them.
+    /// </summary>
+    /// <param name="key">The root key: the name of the configurable type.</param>
+    public void DeclareConfigurableTypeKey( string key )
+    {
+        Throw.CheckNotNullOrWhiteSpaceArgument( key );
+        _configurableTypeKeys.Add( key );
+    }
+
+    /// <summary>
+    /// Gets the root keys declared by <see cref="DeclareConfigurableTypeKey(string)"/> (case insensitive).
+    /// </summary>
+    public IReadOnlySet<string> ConfigurableTypeKeys => _configurableTypeKeys;
 
     /// <summary>
     /// Declares a compile time key: it is never written in the projection of the <see cref="Configuration"/> (the host's
@@ -391,7 +409,7 @@ public sealed class AppConfiguration
     /// <summary>
     /// Gets the path of a key of the <see cref="Configuration"/> in the host's configuration: in its section when its
     /// first segment is projected in one (see <see cref="ProjectInSection(string, string)"/>), otherwise the same path
-    /// (a key of a singleton, <c>"Singletons:X:Y"</c>, included).
+    /// (a key of a configurable singleton or real object, <c>"X:Y"</c>, included).
     /// </summary>
     /// <param name="path">The path relative to <see cref="Configuration"/>.</param>
     /// <returns>The path in the host's configuration.</returns>

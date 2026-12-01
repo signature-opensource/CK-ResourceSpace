@@ -257,84 +257,44 @@ public class ConfigurationLockTests
         appSettings.ShouldContain( "5000" );
     }
 
-    [ConfigurationSection( "Host" )]
-    public sealed class FakeHost
-    {
-        [Run]
-        public int RunnerCount { get; set; }
-
-        [Run]
-        public FakeOptions Options { get; } = new FakeOptions();
-
-        public int NotConfigured { get; set; }
-    }
-
-    public sealed class FakeOptions
-    {
-        [Run]
-        public TimeSpan Delay { get; set; }
-    }
-
     [Test]
-    public void the_run_properties_of_a_section_and_their_restrictions()
+    public void the_run_values_of_a_section_and_their_restrictions()
     {
-        ConfigurationRunProperty.TryCollect( TestHelper.Monitor, typeof( FakeHost ), out var properties ).ShouldBeTrue();
-        // One path: in the "Singletons" of the App and in the host's configuration (the run time).
-        properties.Select( p => p.Path ).ShouldBe( ["Singletons:Host:RunnerCount", "Singletons:Host:Options:Delay"] );
-        properties[1].ValueType.ShouldBe( typeof( TimeSpan ) );
+        // What the builder does for a configurable singleton "Host": its section is read at start and its [Run]
+        // properties are run values. A value has one path: in the App and in the host's configuration (the run time).
+        string[] runValues = ["Host:RunnerCount", "Host:Options:Delay"];
 
         var app = Load( """
             {
               "App": {
-                "Singletons": { "Host": { "RunnerCount": 3, "Options": { "Delay": "00:00:05" } } },
-                "$LOCK": { "Singletons:Host:Options:Delay": "Init" }
+                "Host": { "RunnerCount": 3, "Options": { "Delay": "00:00:05" } },
+                "$LOCK": { "Host:Options:Delay": "Init" }
               }
             }
             """ );
         var front = app.Apps.Single();
-        front.DeclareInitSection( "Singletons:Host" );
-        foreach( var p in properties ) front.DeclareRunValue( p.Path );
+        front.DeclareInitSection( "Host" );
+        foreach( var p in runValues ) front.DeclareRunValue( p );
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
         // Restricted to Init: the dynamic configuration doesn't change it.
-        front.BinPathConfiguration.LockedRunValues.ShouldBe( ["Singletons:Host:Options:Delay"] );
+        front.BinPathConfiguration.LockedRunValues.ShouldBe( ["Host:Options:Delay"] );
         front.BinPathConfiguration.CompiledValues.ShouldBeEmpty();
 
         // "Run" is accepted on a run value (it changes nothing), "Compile" burns it.
         var other = Load( """
             {
               "App": {
-                "Singletons": { "Host": { "RunnerCount": 3 } },
-                "$LOCK": { "Singletons:Host:RunnerCount": "Run", "Singletons:Host:Options:Delay": "Compile" }
+                "Host": { "RunnerCount": 3 },
+                "$LOCK": { "Host:RunnerCount": "Run", "Host:Options:Delay": "Compile" }
               }
             }
             """ );
         var o = other.Apps.Single();
-        o.DeclareInitSection( "Singletons:Host" );
-        foreach( var p in properties ) o.DeclareRunValue( p.Path );
+        o.DeclareInitSection( "Host" );
+        foreach( var p in runValues ) o.DeclareRunValue( p );
         other.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
-        o.BinPathConfiguration.LockedRunValues.ShouldBe( ["Singletons:Host:Options:Delay"] );
-        o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Singletons:Host:Options:Delay", null );
-    }
-
-    // A singleton that is its own model: its properties have any level.
-    [ConfigurationSection( "SelfModel" )]
-    public sealed class FakeSelfModel : IConfigurationModel
-    {
-        [Compile]
-        public string? Built { get; init; }
-
-        [Init]
-        public string? Started { get; init; }
-
-        [Run]
-        public int Changed { get; set; }
-    }
-
-    [Test]
-    public void the_run_properties_of_a_singleton_that_is_its_own_model_are_its_Run_properties()
-    {
-        ConfigurationRunProperty.TryCollect( TestHelper.Monitor, typeof( FakeSelfModel ), out var properties ).ShouldBeTrue();
-        properties.Select( p => p.Path ).ShouldBe( ["Singletons:SelfModel:Changed"] );
+        o.BinPathConfiguration.LockedRunValues.ShouldBe( ["Host:Options:Delay"] );
+        o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Host:Options:Delay", null );
     }
 
     [TestCase( "Parties:[*]:Address", "Parties:3:Address", true )]

@@ -208,9 +208,9 @@ public interface ICachedType : ICachedItem
 
     /// <summary>
     /// Gets whether this type is optional: the closest class (this one or one of its base classes) that is decorated with
-    /// at least one <see cref="IOptionalResourceGroupAttribute"/> has only optional ones. A configurable type is optional
-    /// when it is opt-in (its <see cref="IConfigurableTypeAttribute.OptOut"/> is false: the
-    /// <see cref="IConfigurableTypeAttribute"/> is an <see cref="IOptionalResourceGroupAttribute"/>). False when no such
+    /// at least one <see cref="IOptionalResourceGroupAttribute"/> has only optional ones. A configurable package is optional
+    /// when it is opt-in (its <see cref="IConfigurablePackageAttribute.OptOut"/> is false: the
+    /// <see cref="IConfigurablePackageAttribute"/> is an <see cref="IOptionalResourceGroupAttribute"/>). False when no such
     /// attribute exists.
     /// <para>
     /// The engines that process a set apply it (an optional package is kept only when something requires it): this lets
@@ -220,12 +220,15 @@ public interface ICachedType : ICachedItem
     bool IsOptional { get; }
 
     /// <summary>
-    /// Gets the <see cref="IConfigurableTypeAttribute"/> of this type when it is a configurable type: the configuration
-    /// names it, configures it and switches it. The attribute is read on this type only (not on its base classes).
+    /// Gets the <see cref="IConfigurableTypeAttribute"/> of this type when it declares a configurable type: the
+    /// configuration names it and configures it (and switches it when it is a configurable package: an
+    /// <see cref="IConfigurablePackageAttribute"/>). The attribute is read on this type only (not on its base classes):
+    /// the specialization of a configurable real object or singleton is not the type that declares it.
     /// <para>
-    /// This is computed once. On the first call, an invalid declaration (more than one attribute, a type that is not a
-    /// package - a concrete <see cref="IResourceGroup"/> -, an invalid name (see <see cref="IsValidConfigurationName(string?)"/>))
-    /// is logged as an error and false is returned (by this call and the following ones).
+    /// This is computed once. On the first call, an invalid declaration (more than one attribute, a configurable package
+    /// that is not a package - a concrete <see cref="IResourceGroup"/> -, an invalid name (see
+    /// <see cref="IsValidConfigurationName(string?)"/>)) is logged as an error and false is returned (by this call and the
+    /// following ones).
     /// </para>
     /// </summary>
     /// <param name="monitor">The monitor that logs the errors of the first call.</param>
@@ -240,15 +243,7 @@ public interface ICachedType : ICachedItem
     /// </summary>
     /// <param name="name">The name to check.</param>
     /// <returns>True if it is valid.</returns>
-    static bool IsValidConfigurationName( string? name )
-    {
-        if( string.IsNullOrEmpty( name ) || !char.IsAsciiLetter( name[0] ) || name[^1] == '.' ) return false;
-        foreach( var c in name )
-        {
-            if( !char.IsAsciiLetterOrDigit( c ) && c != '.' ) return false;
-        }
-        return !name.Contains( ".." );
-    }
+    static bool IsValidConfigurationName( string? name ) => CK.Setup.ConfigurableTypes.IsValidName( name );
 
     /// <summary>
     /// Returns the <see cref="CSharpName"/>.
