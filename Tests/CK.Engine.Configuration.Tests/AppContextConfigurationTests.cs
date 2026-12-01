@@ -176,24 +176,24 @@ public class AppContextConfigurationTests
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps.Single();
         back.ProjectInSection( "FullName", "CK-AppIdentity" );
-        back.ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
+        back.ProjectValue( "Sample:ConnectionString", "Server=.;Database=Db" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Logging", "SqlServer"] );
-        projected["SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Logging", "Sample"] );
+        projected["Sample:ConnectionString"].ShouldBe( "Server=.;Database=Db" );
     }
 
     [Test]
     public void a_projected_value_cannot_be_in_a_key_of_the_App()
     {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "SqlServer": {} } }""", "Back" );
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Sample": {} } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
-        app.Apps[0].ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
+        app.Apps[0].ProjectValue( "Sample:ConnectionString", "Server=.;Database=Db" );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is the root section in which 'SqlServer:DefaultDatabaseConnectionString' is projected" ) );
+            texts.ShouldContain( t => t.Contains( "is the root section in which 'Sample:ConnectionString' is projected" ) );
         }
     }
 
@@ -333,15 +333,15 @@ public class AppContextConfigurationTests
     [Test]
     public void a_root_key_of_the_App_does_not_clash_with_a_singleton()
     {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Globalization": { "A": 1 }, "Singletons": { "Globalization": { "B": 2 }, "SqlServer": {} } } }""", "Back" );
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Globalization": { "A": 1 }, "Singletons": { "Globalization": { "B": 2 }, "Sample": {} } } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps[0];
-        back.ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
+        back.ProjectValue( "Sample:ConnectionString", "Server=.;Database=Db" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
         projected["Globalization:A"].ShouldBe( "1" );
         projected["Singletons:Globalization:B"].ShouldBe( "2" );
-        projected["SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
+        projected["Sample:ConnectionString"].ShouldBe( "Server=.;Database=Db" );
     }
 
     [Test]
