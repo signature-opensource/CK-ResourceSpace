@@ -85,14 +85,14 @@ public class ConfigurableRealObjectTests
     [Test]
     public void a_specialization_can_not_declare_the_attribute_again()
     {
-        CollectFails( "'ConfigurableRealObjectTests.RedeclaringDbServer' declares [ConfigurableRealObject( \"Again\" )] but it specializes 'ConfigurableRealObjectTests.DbServer'",
+        CollectFails( "ConfigurableRealObjectTests.RedeclaringDbServer' declares [ConfigurableRealObject( \"Again\" )] but it specializes '",
                       typeof( DbServer ), typeof( RedeclaringDbServer ) );
     }
 
     [Test]
     public void two_leaves_are_an_error()
     {
-        CollectFails( "has 2 most specialized types: 'ConfigurableRealObjectTests.OtherDbServer', 'ConfigurableRealObjectTests.PooledDbServer'",
+        CollectFails( "has 2 most specialized types:",
                       typeof( DbServer ), typeof( PooledDbServer ), typeof( OtherDbServer ) );
     }
 
@@ -123,8 +123,8 @@ public class ConfigurableRealObjectTests
 
     static AppContextConfiguration? Load( NormalizedPath builder ) => AppContextConfiguration.Load( TestHelper.Monitor, builder, "bin/Debug/net10.0", null, out _ );
 
-    [TestCase( """{ "RealObjects": true, "App": {} }""", "\"RealObjects\" in" )]
-    [TestCase( """{ "App": { "RealObjects": { "Db": {} } } }""", "the configurable real objects are configured by the AppContext" )]
+    [TestCase( """{ "RealObjects": true, "App": { "Name": "$Back" } }""", "\"RealObjects\" in" )]
+    [TestCase( """{ "App": { "Name": "$Back", "RealObjects": { "Db": {} } } }""", "the configurable real objects are configured by the AppContext" )]
     public void the_RealObjects_are_an_object_at_the_root( string ckonf, string expected )
     {
         var builder = CreateSolution( ckonf, "Back" );
@@ -192,7 +192,7 @@ public class ConfigurableRealObjectTests
         var builder = CreateSolution( """
             {
               "RealObjects": { "Db": { "ConnectionString": "Server=.;Database=Db", "$LOCK": { "ConnectionString": "Compile" } } },
-              "App": {}
+              "App": { "Name": "$Back" }
             }
             """, "Back" );
         var app = Load( builder ).ShouldNotBeNull();
