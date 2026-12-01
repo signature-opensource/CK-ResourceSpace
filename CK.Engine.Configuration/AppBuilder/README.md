@@ -62,7 +62,8 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   its `"Singletons"` (`AppContextConfiguration.SingletonsKey`): `"Singletons": { "X": { ... } }` is written as is in
   the host's `appsettings.json`, so that a value has one path, `"Singletons:X:Y"`, in the `ckonf.json` and at run time
   (`ConfigurationRunProperty.Path`). A singleton has no activation: it is enabled when its type is in the set of the
-  App, with its defaults when it has no section. The `[Compile]` values of its model are burnt by the Builder (never
+  App, with its defaults when it has no section; `"X": false` is an error (`ConfigurableTypePresence.CheckWithoutActivation`,
+  the same rule for a configurable real object). The `[Compile]` values of its model are burnt by the Builder (never
   projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
 - **The configurable real objects of the AppContext** (a real object that is its own configuration model and names its
   section with `[ConfigurableRealObject( "X" )]`) are configured at its root, in `"RealObjects"`

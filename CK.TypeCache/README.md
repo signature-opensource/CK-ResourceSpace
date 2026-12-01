@@ -87,11 +87,10 @@ configurable type: the configuration names it (the key of its section), configur
 [CK.ResourceSpace.Abstractions](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.ResourceSpace.Abstractions/README.md#configurable-types)).
 The attribute is read on the type itself, never inherited: the name is a contract of the configuration. The first call logs the
 invalid declarations and returns false (this is memorized): more than one attribute, a type that is not a package (a concrete
-`IResourceGroup`), an invalid name (`ICachedType.IsValidConfigurationName`: letters, digits and dots, starting with a letter), an
-activation that is not `Optional`, `ByDefault` or `Required`.
+`IResourceGroup`), an invalid name (`ICachedType.IsValidConfigurationName`: letters, digits and dots, starting with a letter).
 
 `ICachedType.IsOptional` is the optionality of a package: the closest class (the type or one of its base classes) decorated with
-`IOptionalResourceGroupAttribute` has only optional ones. A configurable type is optional when its activation is `Optional` (the
+`IOptionalResourceGroupAttribute` has only optional ones. A configurable type is optional when it is opt-in (its `OptOut` is false: the
 `IConfigurableTypeAttribute` is an `IOptionalResourceGroupAttribute`): one rule for every package. This optionality lets an assembly
 offer more than what an application eventually uses while keeping the unused code out.
 

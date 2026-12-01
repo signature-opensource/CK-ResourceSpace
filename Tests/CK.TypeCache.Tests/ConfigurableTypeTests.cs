@@ -12,15 +12,14 @@ public class ConfigurableTypeTests
     [AttributeUsage( AttributeTargets.Class, AllowMultiple = true, Inherited = true )]
     sealed class ConfigurableAttribute : Attribute, IConfigurableTypeAttribute
     {
-        public ConfigurableAttribute( string name, TypeActivation activation )
+        public ConfigurableAttribute( string name )
         {
             Name = name;
-            Activation = activation;
         }
 
         public string Name { get; }
 
-        public TypeActivation Activation { get; }
+        public bool OptOut { get; init; }
     }
 
     [AttributeUsage( AttributeTargets.Class, AllowMultiple = true, Inherited = false )]
@@ -31,14 +30,11 @@ public class ConfigurableTypeTests
         public bool IsOptional { get; }
     }
 
-    [Configurable( "Http.Endpoint", TypeActivation.Optional )]
+    [Configurable( "Http.Endpoint" )]
     public class OptionalFeature : IResourceGroup { }
 
-    [Configurable( "Mail", TypeActivation.ByDefault )]
+    [Configurable( "Mail", OptOut = true )]
     public class DefaultFeature : IResourceGroup { }
-
-    [Configurable( "Core", TypeActivation.Required )]
-    public class RequiredFeature : IResourceGroup { }
 
     // The name is not inherited: a specialization is not a configurable type (but it inherits the optionality).
     public class SpecializedFeature : OptionalFeature { }
@@ -56,19 +52,16 @@ public class ConfigurableTypeTests
     [Optional( true ), Optional( false )]
     public class Disagreement : IResourceGroup { }
 
-    [Configurable( "Abstract", TypeActivation.Optional )]
+    [Configurable( "Abstract" )]
     public abstract class AbstractConfigurable : IResourceGroup { }
 
-    [Configurable( "NoPackage", TypeActivation.Optional )]
+    [Configurable( "NoPackage" )]
     public class NotAPackage { }
 
-    [Configurable( "2Bad", TypeActivation.Optional )]
+    [Configurable( "2Bad" )]
     public class BadName : IResourceGroup { }
 
-    [Configurable( "Undeclared", TypeActivation.None )]
-    public class NoActivation : IResourceGroup { }
-
-    [Configurable( "One", TypeActivation.Optional ), Configurable( "Two", TypeActivation.Optional )]
+    [Configurable( "One" ), Configurable( "Two" )]
     public class TwoNames : IResourceGroup { }
 
     static IConfigurableTypeAttribute? Get( GlobalTypeCache cache, Type t )
@@ -78,25 +71,23 @@ public class ConfigurableTypeTests
     }
 
     [Test]
-    public void a_configurable_type_has_a_name_and_an_activation()
+    public void a_configurable_type_has_a_name_and_is_opt_in_or_opt_out()
     {
         var cache = new GlobalTypeCache();
         var o = Get( cache, typeof( OptionalFeature ) ).ShouldNotBeNull();
         o.Name.ShouldBe( "Http.Endpoint" );
-        o.Activation.ShouldBe( TypeActivation.Optional );
-        Get( cache, typeof( DefaultFeature ) ).ShouldNotBeNull().Activation.ShouldBe( TypeActivation.ByDefault );
-        Get( cache, typeof( RequiredFeature ) ).ShouldNotBeNull().Activation.ShouldBe( TypeActivation.Required );
+        o.OptOut.ShouldBeFalse();
+        Get( cache, typeof( DefaultFeature ) ).ShouldNotBeNull().OptOut.ShouldBeTrue();
         Get( cache, typeof( PlainPackage ) ).ShouldBeNull();
         Get( cache, typeof( SpecializedFeature ) ).ShouldBeNull();
     }
 
     [Test]
-    public void the_optionality_of_a_configurable_type_is_its_activation()
+    public void an_opt_in_configurable_type_is_optional()
     {
         var cache = new GlobalTypeCache();
         cache.Get( typeof( OptionalFeature ) ).IsOptional.ShouldBeTrue();
         cache.Get( typeof( DefaultFeature ) ).IsOptional.ShouldBeFalse();
-        cache.Get( typeof( RequiredFeature ) ).IsOptional.ShouldBeFalse();
         cache.Get( typeof( SpecializedFeature ) ).IsOptional.ShouldBeTrue();
     }
 
@@ -113,7 +104,6 @@ public class ConfigurableTypeTests
     [TestCase( typeof( AbstractConfigurable ), "it is not a package (a concrete IResourceGroup)" )]
     [TestCase( typeof( NotAPackage ), "it is not a package (a concrete IResourceGroup)" )]
     [TestCase( typeof( BadName ), "The configuration name '2Bad'" )]
-    [TestCase( typeof( NoActivation ), "must be Optional, ByDefault or Required (it is 'None')" )]
     [TestCase( typeof( TwoNames ), "has 2 configurable type attributes" )]
     public void an_invalid_declaration_is_an_error_logged_once( Type t, string expected )
     {

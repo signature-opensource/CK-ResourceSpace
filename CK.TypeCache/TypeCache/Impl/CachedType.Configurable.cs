@@ -61,11 +61,6 @@ sealed partial class CachedType
             monitor.Error( $"The configuration name '{attr.Name}' of '{CSharpName}' ([{attrName}]) is not valid: letters, digits and dots, starting with a letter." );
             success = false;
         }
-        if( attr.Activation is not (TypeActivation.Optional or TypeActivation.ByDefault or TypeActivation.Required) )
-        {
-            monitor.Error( $"The activation of '{CSharpName}' ([{attrName}]) must be Optional, ByDefault or Required (it is '{attr.Activation}')." );
-            success = false;
-        }
         if( success ) _configurable = attr;
         return success;
     }

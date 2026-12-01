@@ -22,9 +22,10 @@ public sealed record ConfigurableOptionModel( ICachedType Type, Type Owner, ICon
     public string Name => Attribute.Name;
 
     /// <summary>
-    /// Gets the activation of the option (<see cref="IConfigurableTypeAttribute.Activation"/>).
+    /// Gets whether the option is opt-out (<see cref="IConfigurableTypeAttribute.OptOut"/>): enabled unless the section of
+    /// its owner turns it off. An opt-in option is enabled only when the section of its owner declares it.
     /// </summary>
-    public TypeActivation Activation => Attribute.Activation;
+    public bool OptOut => Attribute.OptOut;
 }
 
 /// <summary>

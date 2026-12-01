@@ -209,7 +209,7 @@ public interface ICachedType : ICachedItem
     /// <summary>
     /// Gets whether this type is optional: the closest class (this one or one of its base classes) that is decorated with
     /// at least one <see cref="IOptionalResourceGroupAttribute"/> has only optional ones. A configurable type is optional
-    /// when its <see cref="IConfigurableTypeAttribute.Activation"/> is <see cref="TypeActivation.Optional"/> (the
+    /// when it is opt-in (its <see cref="IConfigurableTypeAttribute.OptOut"/> is false: the
     /// <see cref="IConfigurableTypeAttribute"/> is an <see cref="IOptionalResourceGroupAttribute"/>). False when no such
     /// attribute exists.
     /// <para>
@@ -224,9 +224,8 @@ public interface ICachedType : ICachedItem
     /// names it, configures it and switches it. The attribute is read on this type only (not on its base classes).
     /// <para>
     /// This is computed once. On the first call, an invalid declaration (more than one attribute, a type that is not a
-    /// package - a concrete <see cref="IResourceGroup"/> -, an invalid name (see <see cref="IsValidConfigurationName(string?)"/>),
-    /// an activation that is not <see cref="TypeActivation.Optional"/>, <see cref="TypeActivation.ByDefault"/> or
-    /// <see cref="TypeActivation.Required"/>) is logged as an error and false is returned (by this call and the following ones).
+    /// package - a concrete <see cref="IResourceGroup"/> -, an invalid name (see <see cref="IsValidConfigurationName(string?)"/>))
+    /// is logged as an error and false is returned (by this call and the following ones).
     /// </para>
     /// </summary>
     /// <param name="monitor">The monitor that logs the errors of the first call.</param>
