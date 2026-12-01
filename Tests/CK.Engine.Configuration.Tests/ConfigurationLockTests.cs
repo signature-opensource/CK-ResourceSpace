@@ -299,9 +299,8 @@ public class ConfigurationLockTests
     public void the_run_properties_of_a_section_and_their_restrictions()
     {
         ConfigurationRunProperty.TryCollect( TestHelper.Monitor, typeof( FakeHost ), out var properties ).ShouldBeTrue();
-        // The path in the host's configuration (the run time one), and the one in the "Singletons" of the App.
-        properties.Select( p => p.Path ).ShouldBe( ["Host:RunnerCount", "Host:Options:Delay"] );
-        properties.Select( p => p.ConfigurationPath ).ShouldBe( ["Singletons:Host:RunnerCount", "Singletons:Host:Options:Delay"] );
+        // One path: in the "Singletons" of the App and in the host's configuration (the run time).
+        properties.Select( p => p.Path ).ShouldBe( ["Singletons:Host:RunnerCount", "Singletons:Host:Options:Delay"] );
         properties[1].ValueType.ShouldBe( typeof( TimeSpan ) );
 
         var app = Load( """
@@ -314,10 +313,10 @@ public class ConfigurationLockTests
             """ );
         var front = app.Apps.Single();
         front.DeclareInitSection( "Singletons:Host" );
-        foreach( var p in properties ) front.DeclareRunValue( p.ConfigurationPath );
+        foreach( var p in properties ) front.DeclareRunValue( p.Path );
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
-        // Restricted to Init: the dynamic configuration doesn't change it (its path in the host).
-        front.BinPathConfiguration.LockedRunValues.ShouldBe( ["Host:Options:Delay"] );
+        // Restricted to Init: the dynamic configuration doesn't change it.
+        front.BinPathConfiguration.LockedRunValues.ShouldBe( ["Singletons:Host:Options:Delay"] );
         front.BinPathConfiguration.CompiledValues.ShouldBeEmpty();
 
         // "Run" is accepted on a run value (it changes nothing), "Compile" burns it.
@@ -331,10 +330,10 @@ public class ConfigurationLockTests
             """ );
         var o = other.Apps.Single();
         o.DeclareInitSection( "Singletons:Host" );
-        foreach( var p in properties ) o.DeclareRunValue( p.ConfigurationPath );
+        foreach( var p in properties ) o.DeclareRunValue( p.Path );
         other.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
-        o.BinPathConfiguration.LockedRunValues.ShouldBe( ["Host:Options:Delay"] );
-        o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Host:Options:Delay", null );
+        o.BinPathConfiguration.LockedRunValues.ShouldBe( ["Singletons:Host:Options:Delay"] );
+        o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Singletons:Host:Options:Delay", null );
     }
 
     // A singleton that is its own model: its properties have any level.
@@ -355,7 +354,7 @@ public class ConfigurationLockTests
     public void the_run_properties_of_a_singleton_that_is_its_own_model_are_its_Run_properties()
     {
         ConfigurationRunProperty.TryCollect( TestHelper.Monitor, typeof( FakeSelfModel ), out var properties ).ShouldBeTrue();
-        properties.Select( p => p.ConfigurationPath ).ShouldBe( ["Singletons:SelfModel:Changed"] );
+        properties.Select( p => p.Path ).ShouldBe( ["Singletons:SelfModel:Changed"] );
     }
 
     [TestCase( "Parties:[*]:Address", "Parties:3:Address", true )]

@@ -305,7 +305,7 @@ public class AppContextConfigurationTests
     }
 
     [Test]
-    public void the_singletons_are_root_keys_of_the_host()
+    public void the_singletons_keep_their_path_in_the_host()
     {
         var builder = CreateSolution( """
             {
@@ -323,47 +323,48 @@ public class AppContextConfigurationTests
         back.ProjectInSection( "FullName", "CK-AppIdentity" );
         // The Compile values of a singleton are compile keys (their path is in the App).
         back.AddCompileValue( "Singletons:Globalization:ActiveCultures" );
-        // A key of a singleton is at the root of the host.
-        back.ToHostPath( "Singletons:CrisExecutionHost:ParallelRunnerCount" ).ShouldBe( "CrisExecutionHost:ParallelRunnerCount" );
+        // A key of a singleton has the same path in the host.
+        back.ToHostPath( "Singletons:CrisExecutionHost:ParallelRunnerCount" ).ShouldBe( "Singletons:CrisExecutionHost:ParallelRunnerCount" );
         back.ToHostPath( "FullName" ).ShouldBe( "CK-AppIdentity:FullName" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Logging", "CrisExecutionHost", "Globalization"] );
-        projected["CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
-        projected["Globalization:ActiveCultures"].ShouldBeNull( "A Compile value is not projected." );
-        projected["Globalization:Other"].ShouldBe( "1" );
-        projected.TryGetSection( "Singletons" ).ShouldBeNull();
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Singletons", "Logging"] );
+        projected["Singletons:CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
+        projected["Singletons:Globalization:ActiveCultures"].ShouldBeNull( "A Compile value is not projected." );
+        projected["Singletons:Globalization:Other"].ShouldBe( "1" );
+        projected.TryGetSection( "CrisExecutionHost" ).ShouldBeNull();
+        projected.TryGetSection( "Globalization" ).ShouldBeNull();
         // The "$LOCK" are removed from the configuration of the AppContext that the engine receives.
         app.Configuration.Path.ShouldBe( "ckonf" );
         app.Configuration["App:Singletons:CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
         app.Configuration.TryGetSection( "App:$LOCK" ).ShouldBeNull();
     }
 
-    [TestCase( """{ "App": { "Name": "$Back", "Globalization": {}, "Singletons": { "Globalization": {} } } }""", "is the root key of the singleton" )]
-    [TestCase( """{ "App": { "Name": "$Back", "Singletons": true } }""", "must be an object" )]
-    public void a_singleton_cannot_be_a_key_of_the_App( string ckonf, string expected )
+    [Test]
+    public void the_Singletons_must_be_an_object()
     {
-        var builder = CreateSolution( ckonf, "Back" );
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Singletons": true } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
+            texts.ShouldContain( t => t.Contains( "must be an object" ) );
         }
     }
 
     [Test]
-    public void a_projected_value_cannot_be_in_a_singleton()
+    public void a_root_key_of_the_App_does_not_clash_with_a_singleton()
     {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Singletons": { "SqlServer": {} } } }""", "Back" );
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "Globalization": { "A": 1 }, "Singletons": { "Globalization": { "B": 2 }, "SqlServer": {} } } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
-        app.Apps[0].ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is the root section in which 'SqlServer:DefaultDatabaseConnectionString' is projected" ) );
-        }
+        var back = app.Apps[0];
+        back.ProjectValue( "SqlServer:DefaultDatabaseConnectionString", "Server=.;Database=Db" );
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
+        projected["Globalization:A"].ShouldBe( "1" );
+        projected["Singletons:Globalization:B"].ShouldBe( "2" );
+        projected["SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
     }
 
     [Test]

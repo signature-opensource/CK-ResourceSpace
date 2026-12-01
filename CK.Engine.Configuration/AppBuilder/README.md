@@ -59,9 +59,9 @@ An AppContext of several Apps (they share the AppContext aspects: one database) 
   `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject` and
   `HostProject`. The other keys are the configuration of the host.
 - **The singletons of an App** (a type that declares its section with `[ConfigurationSection( "X" )]`) are configured in
-  its `"Singletons"`: `"Singletons": { "X": { ... } }` is projected to the root key `"X"` of the host's
-  `appsettings.json` (`AppContextConfiguration.SingletonsKey`, `AppConfiguration.ToHostPath`: a root key of the App
-  can't be the one of a singleton). A singleton has no activation: it is enabled when its type is in the set of the
+  its `"Singletons"` (`AppContextConfiguration.SingletonsKey`): `"Singletons": { "X": { ... } }` is written as is in
+  the host's `appsettings.json`, so that a value has one path, `"Singletons:X:Y"`, in the `ckonf.json` and at run time
+  (`ConfigurationRunProperty.Path`). A singleton has no activation: it is enabled when its type is in the set of the
   App, with its defaults when it has no section. The `[Compile]` values of its model are burnt by the Builder (never
   projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
 - **The AppContext aspects are compile time,** at the root, keyed by their name (see [The aspects](#the-aspects)

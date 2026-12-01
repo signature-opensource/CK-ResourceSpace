@@ -98,7 +98,8 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// The key of the singletons in an App: <c>"Singletons:X"</c> is the section of the singleton "X" (see
-    /// <see cref="ConfigurationSectionAttribute"/>), projected to the root key <c>"X"</c> of the host's "appsettings.json".
+    /// <see cref="ConfigurationSectionAttribute"/>), written as is in the host's "appsettings.json": the run time reads
+    /// <c>"Singletons:X"</c> too.
     /// </summary>
     public const string SingletonsKey = "Singletons";
 
@@ -421,7 +422,7 @@ public sealed partial class AppContextConfiguration
             foreach( var path in a.DeclarationKeys ) KeepDeclaration( node, path.Split( ':' ) );
             // The burnt values are in the generated code, not in the file.
             foreach( var path in a.BurntKeys ) Remove( node, path.Split( ':' ) );
-            if( !MoveSingletons( monitor, a, node ) || !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
+            if( !CheckSingletons( monitor, a, node ) || !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
             {
                 success = false;
                 continue;
@@ -490,9 +491,9 @@ public sealed partial class AppContextConfiguration
                     continue;
                 }
                 var parts = path.Split( ':' );
-                if( a.Configuration.TryGetSection( parts[0] ) != null || a.Configuration.TryGetSection( $"{SingletonsKey}:{parts[0]}" ) != null )
+                if( a.Configuration.TryGetSection( parts[0] ) != null )
                 {
-                    monitor.Error( $"The key '{parts[0]}' of {a} is the root section in which '{path}' is projected: it can't be a key of the App (nor a singleton)." );
+                    monitor.Error( $"The key '{parts[0]}' of {a} is the root section in which '{path}' is projected: it can't be a key of the App." );
                     success = false;
                     continue;
                 }
@@ -511,34 +512,13 @@ public sealed partial class AppContextConfiguration
             return success;
         }
 
-        // The sections of the singletons ("Singletons:X") are the root keys of the host ("X"), after the keys of the App,
-        // in their order. A root key of the App can't be the one of a singleton.
-        static bool MoveSingletons( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
+        // The sections of the singletons ("Singletons:X") are written as is: the run time reads them at the same path.
+        static bool CheckSingletons( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
         {
             var singletonsKey = node.Select( kv => kv.Key ).FirstOrDefault( k => k.Equals( SingletonsKey, StringComparison.OrdinalIgnoreCase ) );
-            if( singletonsKey == null ) return true;
-            if( node[singletonsKey] is not JsonObject singletons )
-            {
-                monitor.Error( $"\"{a.Configuration.Path}:{singletonsKey}\" must be an object: the singletons are keyed by their section name." );
-                return false;
-            }
-            bool success = true;
-            foreach( var (name, _) in singletons )
-            {
-                if( node.Any( kv => kv.Key.Equals( name, StringComparison.OrdinalIgnoreCase ) ) )
-                {
-                    monitor.Error( $"The key '{name}' of {a} is the root key of the singleton \"{singletonsKey}:{name}\" in its host's configuration: it can't be a key of the App." );
-                    success = false;
-                }
-            }
-            if( !success ) return false;
-            node.Remove( singletonsKey );
-            foreach( var (name, value) in singletons.ToList() )
-            {
-                singletons.Remove( name );
-                node[name] = value;
-            }
-            return true;
+            if( singletonsKey == null || node[singletonsKey] is JsonObject ) return true;
+            monitor.Error( $"\"{a.Configuration.Path}:{singletonsKey}\" must be an object: the singletons are keyed by their section name." );
+            return false;
         }
 
         // The keys projected in a section are moved in it, in their order in the App. The section can't be a key of the

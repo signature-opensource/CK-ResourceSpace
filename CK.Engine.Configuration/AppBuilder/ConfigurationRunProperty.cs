@@ -9,8 +9,8 @@ namespace CK.Setup;
 /// <summary>
 /// A property that its code can change while the application runs (<see cref="ConfigurationLevel.Run"/>): a value of
 /// the section of an App singleton (<see cref="ConfigurationSectionAttribute"/>). The App builder declares them (a
-/// <c>"$LOCK"</c> can restrict them, at their <see cref="ConfigurationPath"/>), the engine of the dynamic configuration
-/// generates their accessors (by their <see cref="Path"/>).
+/// <c>"$LOCK"</c> can restrict them), the engine of the dynamic configuration generates their accessors, both by their
+/// <see cref="Path"/>.
 /// </summary>
 public sealed class ConfigurationRunProperty
 {
@@ -18,8 +18,7 @@ public sealed class ConfigurationRunProperty
     {
         Owner = owner;
         Chain = chain;
-        Path = $"{section}:{string.Join( ':', chain.Select( p => p.Name ) )}";
-        ConfigurationPath = $"{AppContextConfiguration.SingletonsKey}:{Path}";
+        Path = $"{AppContextConfiguration.SingletonsKey}:{section}:{string.Join( ':', chain.Select( p => p.Name ) )}";
     }
 
     /// <summary>
@@ -33,17 +32,12 @@ public sealed class ConfigurationRunProperty
     public IReadOnlyList<PropertyInfo> Chain { get; }
 
     /// <summary>
-    /// Gets the path of the value in the host's configuration (the run time path): the section, then the names of the
-    /// <see cref="Chain"/> (':' separated): <c>"CrisExecutionHost:ParallelRunnerCount"</c>.
+    /// Gets the path of the value: the section in the <c>"Singletons"</c> of the App
+    /// (<see cref="AppContextConfiguration.SingletonsKey"/>), then the names of the <see cref="Chain"/> (':' separated):
+    /// <c>"Singletons:CrisExecutionHost:ParallelRunnerCount"</c>. It is the same in the App of the "ckonf.json" (relative
+    /// to <see cref="AppConfiguration.Configuration"/>) and in the host's configuration (the run time).
     /// </summary>
     public string Path { get; }
-
-    /// <summary>
-    /// Gets the path of the value in the App of the "ckonf.json" (relative to <see cref="AppConfiguration.Configuration"/>):
-    /// the <see cref="Path"/> in the <c>"Singletons"</c> of the App (<see cref="AppContextConfiguration.SingletonsKey"/>):
-    /// <c>"Singletons:CrisExecutionHost:ParallelRunnerCount"</c>.
-    /// </summary>
-    public string ConfigurationPath { get; }
 
     /// <summary>
     /// Gets the type of the value.
