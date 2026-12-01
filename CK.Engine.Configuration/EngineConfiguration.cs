@@ -394,14 +394,6 @@ public sealed partial class EngineConfiguration
     public SHA1Value BaseSHA1 { get; set; }
 
     /// <summary>
-    /// Gets whether caching may occur at any level (based on <see cref="BaseSHA1"/>) or if
-    /// a run must be done regardless of any previous states.
-    /// Defaults to false.
-    /// </summary>
-    public bool ForceRun { get; set; }
-
-
-    /// <summary>
     /// Clones this configuration (via xml).
     /// </summary>
     /// <returns>A clone of this configuration.</returns>

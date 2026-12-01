@@ -25,7 +25,6 @@ public sealed partial class EngineConfiguration
         InformationalVersion = (string?)e.Element( xInformationalVersion );
         var sha1 = (string?)e.Element( xBaseSHA1 );
         BaseSHA1 = sha1 != null ? SHA1Value.Parse( sha1 ) : SHA1Value.Zero;
-        ForceRun = (bool?)e.Element( xForceRun ) ?? false;
         _globalExcludedTypes = new HashSet<Type>( TypesFromXml( e, xGlobalExcludedTypes, xType ) );
         _globalTypes = new TypeConfigurationSet( e.Elements( xGlobalTypes ) );
         _excludedAssemblies = new HashSet<string>( StringsFromXml( e, xExcludedAssemblies, xAssembly ) );
@@ -76,7 +75,6 @@ public sealed partial class EngineConfiguration
                     RevertOrderingNames ? new XElement( xRevertOrderingNames, true ) : null,
                     InformationalVersion != null ? new XElement( xInformationalVersion, InformationalVersion ) : null,
                     !BaseSHA1.IsZero ? new XElement( xBaseSHA1, BaseSHA1.ToString() ) : null,
-                    ForceRun ? new XElement( xForceRun, true ) : null,
                     ToXml( xGlobalExcludedTypes, xType, _globalExcludedTypes.Select( TypeExtensions.GetWeakAssemblyQualifiedName )! ),
                     _globalTypes.Count > 0
                         ? _globalTypes.ToXml( xGlobalTypes )
@@ -271,11 +269,6 @@ public sealed partial class EngineConfiguration
     /// The BaseSHA1 element name.
     /// </summary>
     static public readonly XName xBaseSHA1 = XNamespace.None + "BaseSHA1";
-
-    /// <summary>
-    /// The ForceRun element name.
-    /// </summary>
-    static public readonly XName xForceRun = XNamespace.None + "ForceRun";
 
     /// <summary>
     /// A Multiple element or attribute name.
