@@ -35,29 +35,27 @@ public class ConfigurationLockTests
         return AppContextConfiguration.Load( TestHelper.Monitor, builder, "bin/Debug/net10.0", null, out _ ).ShouldNotBeNull();
     }
 
-    // What the AppIdentity contributor declares: the party keys are read at start, projected in "CK-AppIdentity"; the
-    // local party and the remotes are anchors whose values may come from the "Defaults".
+    // What the AppIdentity contributor declares: the "AppIdentity" singleton is read at start; the local party and the
+    // remotes are anchors whose values may come from the "Defaults".
     static void DeclareParty( AppConfiguration a )
     {
-        foreach( var k in new[] { "FullName", "Local", "Parties", "Defaults" } )
-        {
-            a.ProjectInSection( k, "CK-AppIdentity" );
-            a.DeclareInitSection( k );
-        }
-        a.DeclareAnchor( "Local", ["Party"], ["Defaults"] );
-        a.DeclareAnchor( "Parties:0", ["Party", "Remote"], ["Defaults"] );
-        a.DeclareAnchor( "Parties:1", ["Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate"], ["Defaults"] );
+        a.DeclareInitSection( "AppIdentity" );
+        a.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        a.DeclareAnchor( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
+        a.DeclareAnchor( "AppIdentity:Remotes:Workers", ["Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate"], ["AppIdentity:Defaults"] );
     }
 
     const string _party = """
-        "FullName": "Sample/$Front",
-        "Defaults": { "KeyManagement": { "AutoTrustKey": "Once" } },
-        "Local": { "HttpEndpoint": { "Kestrel": { "Endpoints": { "Http": { "Url": "http://*:80" },
-                                                                  "Https": { "Url": "https://*:443", "Certificate": { "Path": "c.pfx" } } } } } },
-        "Parties": [
-          { "PartyName": "$Back", "Address": "tcp:127.0.0.1:3712" },
-          { "PartyName": "$Worker-{Name}", "MaxInstanceCount": 5, "KeyManagement": { "Rotation": "10" } }
-        ]
+        "AppIdentity": {
+          "FullName": "Sample/$Front",
+          "Defaults": { "KeyManagement": { "AutoTrustKey": "Once" } },
+          "Local": { "HttpEndpoint": { "Kestrel": { "Endpoints": { "Http": { "Url": "http://*:80" },
+                                                                    "Https": { "Url": "https://*:443", "Certificate": { "Path": "c.pfx" } } } } } },
+          "Remotes": {
+            "Back": { "Address": "tcp:127.0.0.1:3712" },
+            "Workers": { "PartyName": "$Worker-{Name}", "MaxInstanceCount": 5, "KeyManagement": { "Rotation": "10" } }
+          }
+        }
         """;
 
     [Test]
@@ -67,7 +65,7 @@ public class ConfigurationLockTests
             {
               "App": {
                 {{_party}},
-                "$LOCK": { "Parties:[*]:Address": "Compile" },
+                "$LOCK": { "AppIdentity:Remotes:*:Address": "Compile" },
                 "Logging": { "LogLevel": { "Default": "Warning" } }
               }
             }
@@ -79,14 +77,14 @@ public class ConfigurationLockTests
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
 
         front.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1 );
-        front.BinPathConfiguration.CompiledValues["CK-AppIdentity:Parties:0:Address"].ShouldBe( "tcp:127.0.0.1:3712" );
-        front.BinPathConfiguration.CompiledLocks.ShouldBe( ["CK-AppIdentity:Parties:[*]:Address"] );
-        // A value in an array's item is in an object: removed from the projection.
+        front.BinPathConfiguration.CompiledValues["AppIdentity:Remotes:Back:Address"].ShouldBe( "tcp:127.0.0.1:3712" );
+        front.BinPathConfiguration.CompiledLocks.ShouldBe( ["AppIdentity:Remotes:*:Address"] );
+        // A burnt value is removed from the projection.
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         var text = File.ReadAllText( front.HostProjectPath.AppendPart( "appsettings.json" ) );
         text.ShouldNotContain( "$LOCK" );
         text.ShouldNotContain( "tcp:127.0.0.1:3712" );
-        text.ShouldContain( "\"PartyName\": \"$Back\"" );
+        text.ShouldContain( "\"MaxInstanceCount\": 5" );
     }
 
     [Test]
@@ -102,14 +100,14 @@ public class ConfigurationLockTests
         var front = app.Apps.Single();
         DeclareParty( front );
         // As written in "Defaults": { "$LOCK": { ... } }.
-        front.AddLock( new ConfigurationLockEntry( $"{front.Configuration.Path}:Defaults", "KeyManagement:AutoTrustKey", "Compile" ) );
+        front.AddLock( new ConfigurationLockEntry( $"{front.Configuration.Path}:AppIdentity:Defaults", "KeyManagement:AutoTrustKey", "Compile" ) );
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
 
         // Burnt at the path of each party: a party's own key in the deployed file can't override it.
         var values = front.BinPathConfiguration.CompiledValues;
-        values["CK-AppIdentity:Local:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
-        values["CK-AppIdentity:Parties:0:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
-        values["CK-AppIdentity:Parties:1:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
+        values["AppIdentity:Local:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
+        values["AppIdentity:Remotes:Back:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
+        values["AppIdentity:Remotes:Workers:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
         values.Count.ShouldBe( 3 );
     }
 
@@ -131,24 +129,25 @@ public class ConfigurationLockTests
         app.ApplyLocks( TestHelper.Monitor, a => [restriction] ).ShouldBeTrue();
         // The "Defaults" value ("Once") is replaced on the Opened template only.
         front.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1 );
-        front.BinPathConfiguration.CompiledValues["CK-AppIdentity:Parties:1:KeyManagement:AutoTrustKey"].ShouldBe( "Never" );
+        front.BinPathConfiguration.CompiledValues["AppIdentity:Remotes:Workers:KeyManagement:AutoTrustKey"].ShouldBe( "Never" );
 
         // An explicit other value is an error.
         var invalid = Load( """
             {
               "App": {
-                "FullName": "Sample/$Front",
-                "Parties": [ { "PartyName": "$Worker-{Name}", "MaxInstanceCount": 5, "KeyManagement": { "AutoTrustKey": "Always" } } ]
+                "AppIdentity": {
+                  "Remotes": { "Workers": { "PartyName": "$Worker-{Name}", "MaxInstanceCount": 5, "KeyManagement": { "AutoTrustKey": "Always" } } }
+                }
               }
             }
             """ );
         var a = invalid.Apps.Single();
-        a.DeclareInitSection( "Parties" );
-        a.DeclareAnchor( "Parties:0", ["Party", "OpenedRemoteTemplate"] );
+        a.DeclareInitSection( "AppIdentity" );
+        a.DeclareAnchor( "AppIdentity:Remotes:Workers", ["Party", "OpenedRemoteTemplate"] );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             invalid.ApplyLocks( TestHelper.Monitor, _ => [restriction] ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "\"ckonf:App:Parties:0:KeyManagement:AutoTrustKey\" is 'Always'" ) && t.Contains( "requires 'Never'" ) );
+            texts.ShouldContain( t => t.Contains( "\"ckonf:App:AppIdentity:Remotes:Workers:KeyManagement:AutoTrustKey\" is 'Always'" ) && t.Contains( "requires 'Never'" ) );
         }
     }
 
@@ -187,15 +186,15 @@ public class ConfigurationLockTests
         var app = Load( """
             {
               "App": {
-                "FullName": "Sample/$Front",
-                "Local": { "HttpEndpoint": { "ForwardedHeaders": { "KnownProxies": [ "10.0.0.1" ] } }, "Other": { "ForwardedHeaders": { "ForwardLimit": "2" } } }
+                "AppIdentity": {
+                  "Local": { "HttpEndpoint": { "ForwardedHeaders": { "KnownProxies": [ "10.0.0.1" ] } }, "Other": { "ForwardedHeaders": { "ForwardLimit": "2" } } }
+                }
               }
             }
             """ );
         var front = app.Apps.Single();
-        front.ProjectInSection( "Local", "CK-AppIdentity" );
-        front.DeclareInitSection( "Local" );
-        front.DeclareAnchor( "Local", ["Party"] );
+        front.DeclareInitSection( "AppIdentity" );
+        front.DeclareAnchor( "AppIdentity:Local", ["Party"] );
         // An option of two owners: its restriction applies in the two sections.
         var restriction = new PackageConfigurationLock( "ForwardedHeadersOption",
                                                         ["HttpEndpoint:ForwardedHeaders", "Other:ForwardedHeaders"],
@@ -203,33 +202,33 @@ public class ConfigurationLockTests
         app.ApplyLocks( TestHelper.Monitor, a => [restriction] ).ShouldBeTrue();
         var values = front.BinPathConfiguration.CompiledValues;
         values.Count.ShouldBe( 2 );
-        values["CK-AppIdentity:Local:Other:ForwardedHeaders:ForwardLimit"].ShouldBe( "2" );
+        values["AppIdentity:Local:Other:ForwardedHeaders:ForwardLimit"].ShouldBe( "2" );
         // Absent in the HttpEndpoint: its absence is burnt (a literal path).
-        values.ShouldContainKeyAndValue( "CK-AppIdentity:Local:HttpEndpoint:ForwardedHeaders:ForwardLimit", null );
+        values.ShouldContainKeyAndValue( "AppIdentity:Local:HttpEndpoint:ForwardedHeaders:ForwardLimit", null );
     }
 
     [Test]
     public void a_literal_LOCK_on_an_absent_value_burns_its_absence()
     {
-        var app = Load( $$"""
+        var app = Load( """
             {
               "App": {
-                {{_party}},
-                "Local": { "$LOCK": { "HttpEndpoint:ForwardedHeaders": "Compile" } }
+                "AppIdentity": { "Local": { "$LOCK": { "HttpEndpoint:ForwardedHeaders": "Compile" } } }
               }
             }
-            """.Replace( "\"Local\": { \"HttpEndpoint\"", "\"LocalX\": { \"HttpEndpoint\"" ) );
+            """ );
         var front = app.Apps.Single();
-        DeclareParty( front );
+        front.DeclareInitSection( "AppIdentity" );
+        front.DeclareAnchor( "AppIdentity:Local", ["Party"] );
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
-        front.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "CK-AppIdentity:Local:HttpEndpoint:ForwardedHeaders", null );
-        front.BinPathConfiguration.CompiledLocks.ShouldContain( "CK-AppIdentity:Local:HttpEndpoint:ForwardedHeaders" );
+        front.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "AppIdentity:Local:HttpEndpoint:ForwardedHeaders", null );
+        front.BinPathConfiguration.CompiledLocks.ShouldContain( "AppIdentity:Local:HttpEndpoint:ForwardedHeaders" );
     }
 
     [TestCase( "\"Logging:LogLevel:Default\": \"Compile\"", "that no code declares" )]
-    [TestCase( "\"Parties:0:Address\": \"Compile\"", "has an index" )]
-    [TestCase( "\"Parties:[*]:Address\": \"Never\"", "Invalid level" )]
-    [TestCase( "\"Parties:[*]:Address\": \"Run\"", "its code supports Init only" )]
+    [TestCase( "\"AppIdentity:Local:HttpEndpoint:Urls:0\": \"Compile\"", "has an index" )]
+    [TestCase( "\"AppIdentity:Remotes:*:Address\": \"Never\"", "Invalid level" )]
+    [TestCase( "\"AppIdentity:Remotes:*:Address\": \"Run\"", "its code supports Init only" )]
     [TestCase( "\"Name\": \"Init\"", "its code supports Compile only" )]
     public void invalid_LOCK( string entry, string error )
     {
@@ -258,7 +257,6 @@ public class ConfigurationLockTests
         var app = Load( """
             {
               "App": {
-                "FullName": "Sample/$Front",
                 "Web": { "RequestPath": "/web", "Port": 5000, "Key": { "$SECRET": "WebKey" }, "Build": { "Mode": "Aot" } }
               }
             }
@@ -326,8 +324,8 @@ public class ConfigurationLockTests
         o.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "Host:Options:Delay", null );
     }
 
-    [TestCase( "Parties:[*]:Address", "Parties:3:Address", true )]
-    [TestCase( "Parties:[*]:Address", "Parties:X:Address", false )]
+    [TestCase( "Items:[*]:Address", "Items:3:Address", true )]
+    [TestCase( "Items:[*]:Address", "Items:X:Address", false )]
     [TestCase( "Endpoints:*:Url", "endpoints:Http:url", true )]
     [TestCase( "Endpoints:*:Url", "Endpoints:0:Url", false )]
     [TestCase( "Endpoints:Http", "Endpoints:Http:Url", true )]
@@ -341,21 +339,21 @@ public class ConfigurationLockTests
     [Test]
     public void the_CompiledConfiguration_of_the_run_time()
     {
-        var c = new CompiledConfiguration( [new( "Host:Options:Delay", "12" ), new( "Absent", null )], ["Parties:[*]:Address"] );
+        var c = new CompiledConfiguration( [new( "Host:Options:Delay", "12" ), new( "Absent", null )], ["Items:[*]:Address"] );
         c.IsEmpty.ShouldBeFalse();
         c.Values["host:options:DELAY"].ShouldBe( "12" );
         c.Values.ShouldContainKeyAndValue( "Absent", null );
-        c.Locks.Select( l => l.Text ).ShouldBe( ["Parties:[*]:Address"] );
-        c.IsLocked( "Parties:0:Address:Port" ).ShouldBeTrue();
-        c.IsLocked( "Parties:Default:Address" ).ShouldBeFalse();
+        c.Locks.Select( l => l.Text ).ShouldBe( ["Items:[*]:Address"] );
+        c.IsLocked( "Items:0:Address:Port" ).ShouldBeTrue();
+        c.IsLocked( "Items:Default:Address" ).ShouldBeFalse();
         CompiledConfiguration.Empty.IsEmpty.ShouldBeTrue();
-        CompiledConfiguration.Empty.IsLocked( "Parties:0:Address" ).ShouldBeFalse();
+        CompiledConfiguration.Empty.IsLocked( "Items:0:Address" ).ShouldBeFalse();
         // A burnt lock can be the exact path of a projected value: its index is computed by the build (literal match).
-        var exact = new CompiledConfiguration( [], ["CK-AppIdentity:Parties:2:KeyManagement:AutoTrustKey"] );
-        exact.IsLocked( "CK-AppIdentity:Parties:2:KeyManagement:AutoTrustKey" ).ShouldBeTrue();
-        exact.IsLocked( "CK-AppIdentity:Parties:1:KeyManagement:AutoTrustKey" ).ShouldBeFalse();
+        var exact = new CompiledConfiguration( [], ["Host:Items:2:KeyManagement:AutoTrustKey"] );
+        exact.IsLocked( "Host:Items:2:KeyManagement:AutoTrustKey" ).ShouldBeTrue();
+        exact.IsLocked( "Host:Items:1:KeyManagement:AutoTrustKey" ).ShouldBeFalse();
         // The $LOCK authoring rule still refuses an index.
-        ConfigurationPathPattern.TryParse( "Parties:0", out _, out _ ).ShouldBeFalse();
-        Should.Throw<ArgumentException>( () => new CompiledConfiguration( [], ["Parties::Address"] ) );
+        ConfigurationPathPattern.TryParse( "Items:0", out _, out _ ).ShouldBeFalse();
+        Should.Throw<ArgumentException>( () => new CompiledConfiguration( [], ["Items::Address"] ) );
     }
 }

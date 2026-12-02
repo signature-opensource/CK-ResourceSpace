@@ -23,9 +23,9 @@ namespace CK.Setup;
 /// configuration always writes them). A path that leaves the solution's folder is an error.
 /// </para>
 /// <para>
-/// The "appsettings.json" of each host is a projection of its App: its content without its compile time keys, the keys
-/// that the contributors project in a section (<see cref="AppConfiguration.ProjectInSection(string, string)"/>) moved
-/// in it. Its "architecture.md" describes the App from its content, with its compile time choices
+/// The "appsettings.json" of each host is a projection of its App: its content without its compile time keys, and
+/// the values that the contributors project in the root sections of the host (<see cref="AppConfiguration.ProjectValue(string, string)"/>).
+/// Its "architecture.md" describes the App from its content, with its compile time choices
 /// (<see cref="AppConfiguration.AddArchitecture(string, string)"/>).
 /// </para>
 /// </summary>
@@ -87,8 +87,7 @@ public sealed partial class AppContextConfiguration
         var others = appNode.Select( kv => kv.Key )
                             .Where( k => !k.StartsWith( '$' )
                                          && !AppStructuralKeys.Contains( k )
-                                         && !a.ConfigurableTypeKeys.Contains( k )
-                                         && !a.ProjectedSections.ContainsKey( k ) )
+                                         && !a.ConfigurableTypeKeys.Contains( k ) )
                             .ToList();
         if( others.Count > 0 )
         {
@@ -436,7 +435,7 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// Writes the "appsettings.json" of each host: the content of its App without its compile time keys (the ones of
-    /// the App, and the ones the contributors declared), the keys projected in a section moved in it; and its
+    /// the App, and the ones the contributors declared), the values the contributors project; and its
     /// "architecture.md": the App described from its content, with its compile time choices (see
     /// <see cref="AppConfiguration.AddArchitecture(string, string)"/>). A file is written only when it changes.
     /// </summary>
@@ -460,7 +459,7 @@ public sealed partial class AppContextConfiguration
             {
                 if( node[key] is JsonObject { Count: 0 } || node[key]?.GetValueKind() is JsonValueKind.True ) node.Remove( key );
             }
-            if( !MoveInSections( monitor, a, node ) || !SetValues( monitor, a, node ) )
+            if( !SetValues( monitor, a, node ) )
             {
                 success = false;
                 continue;
@@ -569,47 +568,6 @@ public sealed partial class AppContextConfiguration
                 o[parts[^1]] = value;
             }
             return success;
-        }
-
-        // The keys projected in a section are moved in it, in their order in the App. The section can't be a key of the
-        // App itself.
-        static bool MoveInSections( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
-        {
-            bool success = true;
-            foreach( var sectionName in a.ProjectedSections.Values.Distinct( StringComparer.OrdinalIgnoreCase ) )
-            {
-                if( node.ContainsKey( sectionName ) )
-                {
-                    monitor.Error( $"The key '{sectionName}' of {a} is the section in which keys are projected: it can't be a key of the App." );
-                    success = false;
-                }
-                else if( a.ConfigurableTypeKeys.Contains( sectionName ) )
-                {
-                    monitor.Error( $"The section '{sectionName}' in which keys of {a} are projected is the section of a configurable type of the App: a name has one owner." );
-                    success = false;
-                }
-            }
-            if( !success ) return false;
-            var moved = node.Where( kv => a.ProjectedSections.ContainsKey( kv.Key ) ).Select( kv => kv.Key ).ToList();
-            var sections = new Dictionary<string, JsonObject>( StringComparer.OrdinalIgnoreCase );
-            foreach( var key in moved )
-            {
-                var sectionName = a.ProjectedSections[key];
-                var value = node[key];
-                node.Remove( key );
-                if( !sections.TryGetValue( sectionName, out var s ) )
-                {
-                    s = new JsonObject();
-                    sections.Add( sectionName, s );
-                }
-                s[key] = value;
-            }
-            // The sections come first: the identity of the App before its other sections.
-            var rest = node.ToList();
-            node.Clear();
-            foreach( var (name, s) in sections ) node[name] = s;
-            foreach( var (key, value) in rest ) node[key] = value;
-            return true;
         }
     }
 }

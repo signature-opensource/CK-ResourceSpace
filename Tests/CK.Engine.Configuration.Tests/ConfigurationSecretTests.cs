@@ -26,14 +26,12 @@ public class ConfigurationSecretTests
         return AppContextConfiguration.Load( TestHelper.Monitor, builder, "bin/Debug/net10.0", null, out _ ).ShouldNotBeNull();
     }
 
+    // What the AppIdentity contributor declares: the "AppIdentity" singleton is read at start, the local party is an
+    // anchor whose values may come from the "Defaults".
     static void DeclareParty( AppConfiguration a )
     {
-        foreach( var k in new[] { "FullName", "Local", "Defaults" } )
-        {
-            a.ProjectInSection( k, "CK-AppIdentity" );
-            a.DeclareInitSection( k );
-        }
-        a.DeclareAnchor( "Local", ["Party"], ["Defaults"] );
+        a.DeclareInitSection( "AppIdentity" );
+        a.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
     }
 
     static BuildSecrets Secrets( params (string Name, string Value)[] secrets )
@@ -45,10 +43,12 @@ public class ConfigurationSecretTests
         var app = Load( """
             {
               "App": {
-                "FullName": "Sample/$Back",
-                "Local": { "Oidc": { "Duende": { "ClientSecret": { "$SECRET": "Duende:ClientSecret" } },
-                                     "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } },
-                "$LOCK": { "Local:Oidc:Google:ClientSecret": "Compile" }
+                "AppIdentity": {
+                  "FullName": "Sample/$Back",
+                  "Local": { "Oidc": { "Duende": { "ClientSecret": { "$SECRET": "Duende:ClientSecret" } },
+                                       "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } }
+                },
+                "$LOCK": { "AppIdentity:Local:Oidc:Google:ClientSecret": "Compile" }
               }
             }
             """ );
@@ -62,8 +62,8 @@ public class ConfigurationSecretTests
         app.CheckSecrets( TestHelper.Monitor ).ShouldBeTrue();
 
         back.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1 );
-        back.BinPathConfiguration.CompiledValues["CK-AppIdentity:Local:Oidc:Google:ClientSecret"].ShouldBe( "g00gle" );
-        back.BurntHandles.ShouldBe( ["CK-AppIdentity:Local:Oidc:Google:ClientSecret:$SECRET"] );
+        back.BinPathConfiguration.CompiledValues["AppIdentity:Local:Oidc:Google:ClientSecret"].ShouldBe( "g00gle" );
+        back.BurntHandles.ShouldBe( ["AppIdentity:Local:Oidc:Google:ClientSecret:$SECRET"] );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         var text = File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) );
         text.ShouldContain( "\"$SECRET\": \"Duende:ClientSecret\"" );
@@ -77,9 +77,11 @@ public class ConfigurationSecretTests
         const string ckonf = """
             {
               "App": {
-                "FullName": "Sample/$Back",
-                "Local": { "Ticket": { "$SECRET?": "Enlist:Back" }, "Key": { "$SECRET": "Back:Key" } },
-                "$LOCK": { "Local:Ticket": "Compile", "Local:Key": "Compile" }
+                "AppIdentity": {
+                  "FullName": "Sample/$Back",
+                  "Local": { "Ticket": { "$SECRET?": "Enlist:Back" }, "Key": { "$SECRET": "Back:Key" } }
+                },
+                "$LOCK": { "AppIdentity:Local:Ticket": "Compile", "AppIdentity:Local:Key": "Compile" }
               }
             }
             """;
@@ -88,9 +90,9 @@ public class ConfigurationSecretTests
         DeclareParty( back );
         app.ApplyLocks( TestHelper.Monitor, secrets: Secrets( ("Back:Key", "k") ) ).ShouldBeTrue();
         app.CheckSecrets( TestHelper.Monitor ).ShouldBeTrue();
-        back.BinPathConfiguration.CompiledValues.ContainsKey( "CK-AppIdentity:Local:Ticket" ).ShouldBeFalse();
-        back.BinPathConfiguration.CompiledValues["CK-AppIdentity:Local:Key"].ShouldBe( "k" );
-        back.BurntHandles.ShouldBe( ["CK-AppIdentity:Local:Key:$SECRET", "CK-AppIdentity:Local:Ticket:$SECRET?"], ignoreOrder: true );
+        back.BinPathConfiguration.CompiledValues.ContainsKey( "AppIdentity:Local:Ticket" ).ShouldBeFalse();
+        back.BinPathConfiguration.CompiledValues["AppIdentity:Local:Key"].ShouldBe( "k" );
+        back.BurntHandles.ShouldBe( ["AppIdentity:Local:Key:$SECRET", "AppIdentity:Local:Ticket:$SECRET?"], ignoreOrder: true );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ).ShouldNotContain( "Enlist:Back" );
 
@@ -99,7 +101,7 @@ public class ConfigurationSecretTests
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             missing.ApplyLocks( TestHelper.Monitor, secrets: Secrets() ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "\"CK-AppIdentity:Local:Key\" is a secret of the Compile level: its value is burnt in the binary, but the secret 'Back:Key' is missing from \"#Dev/Secrets.json\"." ) );
+            texts.ShouldContain( t => t.Contains( "\"AppIdentity:Local:Key\" is a secret of the Compile level: its value is burnt in the binary, but the secret 'Back:Key' is missing from \"#Dev/Secrets.json\"." ) );
         }
     }
 
@@ -108,9 +110,9 @@ public class ConfigurationSecretTests
     {
         var app = Load( """
             {
-              "App": { "FullName": "Sample/$Back-{Name}", "InstanceCount": 2,
-                       "Local": { "Key": { "$SECRET": "Back:{Name}:Key" } },
-                       "$LOCK": { "Local:Key": "Compile" } }
+              "App": { "InstanceCount": 2,
+                       "AppIdentity": { "FullName": "Sample/$Back-{Name}", "Local": { "Key": { "$SECRET": "Back:{Name}:Key" } } },
+                       "$LOCK": { "AppIdentity:Local:Key": "Compile" } }
             }
             """ );
         DeclareParty( app.Apps.Single() );
@@ -128,7 +130,7 @@ public class ConfigurationSecretTests
         Directory.CreateDirectory( folder );
         File.WriteAllText( folder.AppendPart( "Back__Key" ), "k3y\n" );
         File.WriteAllText( folder.AppendPart( "..data" ), "ignored" );
-        var app = Load( """{ "App": { "FullName": "Sample/$Back" } }""" );
+        var app = Load( """{ "App": { "AppIdentity": { "FullName": "Sample/$Back" } } }""" );
         // A solution with its "#Production" deployment.
         NormalizedPath root = Path.Combine( Path.GetTempPath(), "CK.AppBuilder.Tests", Guid.NewGuid().ToString( "N" ) );
         var production = root.AppendPart( CentralDeployment.FolderName ).AppendPart( "#Production" );
@@ -185,7 +187,7 @@ public class ConfigurationSecretTests
                 "DefaultDatabaseConnectionString": { "$SECRET": "Db" },
                 "$LOCK": { "DefaultDatabaseConnectionString": "Compile" }
               },
-              "App": { "FullName": "Sample/$Back" }
+              "App": { "AppIdentity": { "FullName": "Sample/$Back" } }
             }
             """ );
         var back = app.Apps.Single();
@@ -215,7 +217,7 @@ public class ConfigurationSecretTests
     {
         var app = Load( $$"""
             {
-              "App": { "FullName": "Sample/$Back", "Local": { "Secret": {{handle}} } }
+              "App": { "AppIdentity": { "FullName": "Sample/$Back", "Local": { "Secret": {{handle}} } } }
             }
             """ );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
@@ -231,9 +233,11 @@ public class ConfigurationSecretTests
         var app = Load( """
             {
               "App": {
-                "FullName": "Sample/$Back",
-                "Defaults": { "Oidc": { "Duende": { "ClientSecret": "secret" } } },
-                "Local": { "Oidc": { "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } },
+                "AppIdentity": {
+                  "FullName": "Sample/$Back",
+                  "Defaults": { "Oidc": { "Duende": { "ClientSecret": "secret" } } },
+                  "Local": { "Oidc": { "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } }
+                },
                 "Demo": { "Password": "pass" }
               }
             }
@@ -254,7 +258,7 @@ public class ConfigurationSecretTests
     [Test]
     public void a_declaration_without_a_known_kind_of_anchors_is_an_error()
     {
-        var app = Load( """{ "App": { "FullName": "Sample/$Back" } }""" );
+        var app = Load( """{ "App": { "AppIdentity": { "FullName": "Sample/$Back" } } }""" );
         var declared = new PackageConfigurationSecret( "X", ["Oidc"], "ClientSecret" );
         app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeFalse();
         // A kind that no contributor declares.
@@ -301,16 +305,17 @@ public class ConfigurationSecretTests
     {
         var app = Load( """
             {
-              "App": { "FullName": "Sample/$Back-{Name}", "Instances": [ "Red", "Blue" ], "MaxInstanceCount": 3,
-                       "Local": { "Key": { "$SECRET": "Back:{Name}:Key" }, "Other": { "$SECRET": "Back-{Index}" } } }
+              "App": { "Instances": [ "Red", "Blue" ], "MaxInstanceCount": 3,
+                       "AppIdentity": { "FullName": "Sample/$Back-{Name}",
+                                        "Local": { "Key": { "$SECRET": "Back:{Name}:Key" }, "Other": { "$SECRET": "Back-{Index}" } } } }
             }
             """ );
         app.CheckSecrets( TestHelper.Monitor ).ShouldBeTrue();
 
         var bad = Load( """
             {
-              "App": { "FullName": "Sample/$Back-{Name}", "InstanceCount": 2,
-                       "Local": { "Key": { "$SECRET": "Back {Name}" } } }
+              "App": { "InstanceCount": 2,
+                       "AppIdentity": { "FullName": "Sample/$Back-{Name}", "Local": { "Key": { "$SECRET": "Back {Name}" } } } }
             }
             """ );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )

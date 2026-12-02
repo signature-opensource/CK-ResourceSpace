@@ -46,9 +46,9 @@ public class AppContextConfigurationTests
                   "DiscoverAssembliesFromPath": true,
                   "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
                              { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
-                  "FullName": "Sample/$Back2"
+                  "AppIdentity": { "FullName": "Sample/$Back2" }
                 },
-                { "Name": "$Back1", "FullName": "Sample/$Back1" }
+                { "Name": "$Back1", "AppIdentity": { "FullName": "Sample/$Back1" } }
               ]
             }
             """, "Back1", "Back2" );
@@ -71,7 +71,7 @@ public class AppContextConfigurationTests
         back2.BinPathConfiguration.Types.Count.ShouldBe( 2 );
         back2.BinPathConfiguration.Types.Single( t => t.Type == typeof( IParallelLogger ) ).Kind
              .ShouldBe( ConfigurableAutoServiceKind.IsContainerConfiguredService | ConfigurableAutoServiceKind.IsScoped );
-        back2.Configuration["FullName"].ShouldBe( "Sample/$Back2" );
+        back2.Configuration["AppIdentity:FullName"].ShouldBe( "Sample/$Back2" );
     }
 
     [Test]
@@ -82,7 +82,7 @@ public class AppContextConfigurationTests
               "App": {
                   "Name": "$Front",
                   "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ],
-                  "FullName": "Sample/$Front",
+                  "AppIdentity": { "FullName": "Sample/$Front" },
                   "Local": { "PartyClient": { "App": { "Type": "TypeScript", "Kind": "DefaultApp", "StaticFiles": { "AssetsMaxAge": "01:00:00" } } } },
                   "ConnectionStrings": { "Db": "Server=.;Database=Sample;Trust='yes'" }
               }
@@ -106,7 +106,7 @@ public class AppContextConfigurationTests
         // No escaping of the quotes in the values.
         text.ShouldContain( "Trust='yes'" );
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", text );
-        projected["FullName"].ShouldBe( "Sample/$Front" );
+        projected["AppIdentity:FullName"].ShouldBe( "Sample/$Front" );
 
         // Unchanged: not written again.
         var written = File.GetLastWriteTimeUtc( file );
@@ -116,30 +116,31 @@ public class AppContextConfigurationTests
     }
 
     [Test]
-    public void the_keys_projected_in_a_section_are_moved_in_it()
+    public void the_AppIdentity_section_is_projected_as_written()
     {
         var builder = CreateSolution( """
             {
               "App": {
                   "Name": "$Back",
                   "Logging": { "LogLevel": { "Default": "Warning" } },
-                  "FullName": "Sample/$Back",
-                  "Local": { "HttpEndpoint": true },
-                  "Parties": [ { "PartyName": "$Front" } ]
+                  "AppIdentity": {
+                    "FullName": "Sample/$Back",
+                    "Local": { "HttpEndpoint": true },
+                    "Remotes": { "Front": { "DomainName": "Sample" } }
+                  }
               }
             }
             """, "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps.Single();
-        // What the AppIdentity contributor does: the keys of the party are in "CK-AppIdentity" in the host.
-        foreach( var k in new[] { "FullName", "Local", "Parties", "Defaults" } ) back.ProjectInSection( k, "CK-AppIdentity" );
+        // One path: the keys of the App are the keys of its host.
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Logging"] );
-        projected["CK-AppIdentity:FullName"].ShouldBe( "Sample/$Back" );
-        projected["CK-AppIdentity:Local:HttpEndpoint"].ShouldBe( "True" );
-        projected["CK-AppIdentity:Parties:0:PartyName"].ShouldBe( "$Front" );
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["Logging", "AppIdentity"] );
+        projected["AppIdentity:FullName"].ShouldBe( "Sample/$Back" );
+        projected["AppIdentity:Local:HttpEndpoint"].ShouldBe( "True" );
+        projected["AppIdentity:Remotes:Front:DomainName"].ShouldBe( "Sample" );
         projected["Logging:LogLevel:Default"].ShouldBe( "Warning" );
     }
 
@@ -172,15 +173,14 @@ public class AppContextConfigurationTests
     [Test]
     public void the_values_projected_by_a_contributor_are_root_sections_of_the_host()
     {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "FullName": "Sample/$Back", "Logging": { "LogLevel": { "Default": "Warning" } } } }""", "Back" );
+        var builder = CreateSolution( """{ "App": { "Name": "$Back", "AppIdentity": { "FullName": "Sample/$Back" }, "Logging": { "LogLevel": { "Default": "Warning" } } } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps.Single();
-        back.ProjectInSection( "FullName", "CK-AppIdentity" );
         back.ProjectValue( "Sample:ConnectionString", "Server=.;Database=Db" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "Logging", "Sample"] );
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["AppIdentity", "Logging", "Sample"] );
         projected["Sample:ConnectionString"].ShouldBe( "Server=.;Database=Db" );
     }
 
@@ -194,19 +194,6 @@ public class AppContextConfigurationTests
         {
             app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "is the root section in which 'Sample:ConnectionString' is projected" ) );
-        }
-    }
-
-    [Test]
-    public void a_section_in_which_keys_are_projected_cannot_be_a_key_of_the_App()
-    {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "FullName": "Sample/$Back", "CK-AppIdentity": {} } }""", "Back" );
-        var app = Load( builder, out _ ).ShouldNotBeNull();
-        app.Apps[0].ProjectInSection( "FullName", "CK-AppIdentity" );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is the section in which keys are projected" ) );
         }
     }
 
@@ -237,7 +224,7 @@ public class AppContextConfigurationTests
     [Test]
     public void the_App_is_the_party_of_the_AppContext_by_default()
     {
-        var builder = CreateSolution( """{ "App": { "FullName": "Sample/$Backs" } }""", "Backs" );
+        var builder = CreateSolution( """{ "App": { "AppIdentity": { "FullName": "Sample/$Backs" } } }""", "Backs" );
         var app = Load( builder, out var engine ).ShouldNotBeNull();
         app.Apps.Single().Name.ShouldBe( "$Backs" );
         engine.ShouldNotBeNull().FirstBinPath.Name.ShouldBe( "Backs", "The BinPath is named after the .App project." );
@@ -286,7 +273,7 @@ public class AppContextConfigurationTests
             {
               "App": {
                   "Name": "$Back",
-                  "FullName": "Sample/$Back",
+                  "AppIdentity": { "FullName": "Sample/$Back" },
                   "CrisExecutionHost": { "ParallelRunnerCount": 4 },
                   "Globalization": { "ActiveCultures": "fr, en", "Other": 1 },
                   "$LOCK": { "CrisExecutionHost:ParallelRunnerCount": "Compile" },
@@ -296,19 +283,16 @@ public class AppContextConfigurationTests
             """, "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps.Single();
-        back.ProjectInSection( "FullName", "CK-AppIdentity" );
         // What the builder does for the configurable singletons of the App: it declares their keys, and the Compile
-        // values of their model are compile keys.
+        // values of their model are compile keys. A key of a singleton has the same path in the App and in its host.
+        back.DeclareConfigurableTypeKey( "AppIdentity" );
         back.DeclareConfigurableTypeKey( "CrisExecutionHost" );
         back.DeclareConfigurableTypeKey( "Globalization" );
         back.AddCompileValue( "Globalization:ActiveCultures" );
-        // A key of a singleton has the same path in the host.
-        back.ToHostPath( "CrisExecutionHost:ParallelRunnerCount" ).ShouldBe( "CrisExecutionHost:ParallelRunnerCount" );
-        back.ToHostPath( "FullName" ).ShouldBe( "CK-AppIdentity:FullName" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
-        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["CK-AppIdentity", "CrisExecutionHost", "Globalization", "Logging"] );
+        projected.GetChildren().Select( c => c.Key ).ShouldBe( ["AppIdentity", "CrisExecutionHost", "Globalization", "Logging"] );
         projected["CrisExecutionHost:ParallelRunnerCount"].ShouldBe( "4" );
         projected["Globalization:ActiveCultures"].ShouldBeNull( "A Compile value is not projected." );
         projected["Globalization:Other"].ShouldBe( "1" );
@@ -322,7 +306,7 @@ public class AppContextConfigurationTests
         architecture.ShouldContain( "## The other root keys" );
         architecture.ShouldContain( "`Logging`" );
         architecture.ShouldNotContain( "`Globalization`" );
-        architecture.ShouldNotContain( "`FullName`" );
+        architecture.ShouldNotContain( "`AppIdentity`" );
         architecture.ShouldNotContain( "`Name`" );
     }
 
@@ -362,22 +346,11 @@ public class AppContextConfigurationTests
     }
 
     [Test]
-    public void a_configurable_type_and_a_projected_section_can_not_share_a_name()
+    public void a_configurable_type_and_a_projected_value_can_not_share_a_name()
     {
-        var builder = CreateSolution( """{ "App": { "Name": "$Back", "FullName": "Sample/$Back" } }""", "Back" );
+        var builder = CreateSolution( """{ "App": { "Name": "$Back" } }""", "Back" );
         var app = Load( builder, out _ ).ShouldNotBeNull();
         var back = app.Apps[0];
-        back.DeclareConfigurableTypeKey( "Identity" );
-        back.ProjectInSection( "FullName", "identity" );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            app.WriteProjections( TestHelper.Monitor ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "is the section of a configurable type of the App: a name has one owner." ) );
-        }
-
-        builder = CreateSolution( """{ "App": { "Name": "$Back" } }""", "Back" );
-        app = Load( builder, out _ ).ShouldNotBeNull();
-        back = app.Apps[0];
         back.DeclareConfigurableTypeKey( "Sample" );
         back.ProjectValue( "sample:ConnectionString", "Server=.;Database=Db" );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
@@ -393,8 +366,8 @@ public class AppContextConfigurationTests
         var builder = CreateSolution( """
             {
               "Apps": [
-                { "Name": "$Back2", "FullName": "Sample/$Back2" },
-                { "Name": "$Back1", "AppProject": "../Other/Renamed.App", "FullName": "Sample/$Back1" }
+                { "Name": "$Back2", "AppIdentity": { "FullName": "Sample/$Back2" } },
+                { "Name": "$Back1", "AppProject": "../Other/Renamed.App", "AppIdentity": { "FullName": "Sample/$Back1" } }
               ]
             }
             """, "Back1", "Back2" );
@@ -405,14 +378,14 @@ public class AppContextConfigurationTests
         {
             var found = AppContextConfiguration.FindAppSection( app.Configuration, a.BinPathConfiguration.Name ).ShouldNotBeNull();
             found.Path.ShouldBe( a.Configuration.Path );
-            found["FullName"].ShouldBe( $"Sample/{a.Name}" );
+            found["AppIdentity:FullName"].ShouldBe( $"Sample/{a.Name}" );
         }
         AppContextConfiguration.FindAppSection( app.Configuration, "Back1" ).ShouldBeNull( "Its .App project is 'Renamed.App'." );
         AppContextConfiguration.GetBinPathName( "Customers.$Acme", null ).ShouldBe( "Customers.Acme" );
 
         // The single App of an AppContext is its "App".
-        var single = ImmutableConfigurationSection.CreateFromJson( "ckonf", """{ "App": { "FullName": "Sample/$Back" } }""" );
-        AppContextConfiguration.FindAppSection( single, "Whatever" ).ShouldNotBeNull()["FullName"].ShouldBe( "Sample/$Back" );
+        var single = ImmutableConfigurationSection.CreateFromJson( "ckonf", """{ "App": { "AppIdentity": { "FullName": "Sample/$Back" } } }""" );
+        AppContextConfiguration.FindAppSection( single, "Whatever" ).ShouldNotBeNull()["AppIdentity:FullName"].ShouldBe( "Sample/$Back" );
     }
 
     [Test]

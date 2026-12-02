@@ -28,7 +28,7 @@ namespace CK.Setup;
 ///     // and "PrimaryServer/Auth3.Jobs.App".
 ///     "PrimaryServer": { "RootPath": "PrimaryServer", "SqlServer": { ... }, "Apps": [ { "Name": "$Auth3", ... }, { "Name": "$Jobs", ... } ] },
 ///     // The Builder is "Worker/Worker.Builder", its single App is "$Worker" ("Worker/Auth3.Worker.App").
-///     "Worker": { "RootPath": "Worker", "App": { "Local": { ... } } }
+///     "Worker": { "RootPath": "Worker", "App": { "AppIdentity": { ... } } }
 ///   },
 ///   "Links": [ ... ]
 /// }

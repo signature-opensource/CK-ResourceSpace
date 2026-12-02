@@ -20,6 +20,9 @@ public sealed partial class AppContextConfiguration
     /// </summary>
     public const string DeploymentManifestFileName = "$StObjGen/Deployment.manifest";
 
+    // The full name of the party of an App (the "AppIdentity" singleton): the identity of its deployment.
+    const string FullNamePath = "AppIdentity:FullName";
+
     static readonly JsonSerializerOptions _manifestOptions = new JsonSerializerOptions
     {
         WriteIndented = true,
@@ -28,7 +31,7 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// Writes the manifest (<see cref="DeploymentManifestFileName"/>) of each App built for a deployment in its ".Host"
-    /// project: the full name of its party, the deployment (its name, its environment, its <c>"$BASE"</c> chain), the
+    /// project: the full name of its party (<c>"AppIdentity:FullName"</c>), the deployment (its name, its environment, its <c>"$BASE"</c> chain), the
     /// MSBuild properties of its publication (<see cref="CentralDeploymentSettings.GetPublishProperties"/>), the
     /// names of the secrets that the host needs (the handles of its configuration and of its projected values, except the
     /// ones of the Compile level: <see cref="AppConfiguration.BurntHandles"/>), and its values
@@ -58,7 +61,7 @@ public sealed partial class AppContextConfiguration
             var secrets = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
             var optionalSecrets = new SortedSet<string>( StringComparer.OrdinalIgnoreCase );
             CollectSecrets( a.Configuration.AsEnumerable( makePathsRelative: true )
-                                           .Where( kv => !a.BurntHandles.Contains( a.ToHostPath( kv.Key ) ) ), secrets, optionalSecrets );
+                                           .Where( kv => !a.BurntHandles.Contains( kv.Key ) ), secrets, optionalSecrets );
             var values = PerDeploymentValues( a.Configuration, patterns );
             CollectSecrets( a.ProjectedValues.Where( kv => !a.BurntHandles.Contains( kv.Key ) )
                                              .Select( kv => KeyValuePair.Create( kv.Key, (string?)kv.Value ) ), secrets, optionalSecrets );
@@ -67,7 +70,7 @@ public sealed partial class AppContextConfiguration
             for( var d = deployment.Base; d != null; d = d.Base ) bases.Add( d.Name );
             var manifest = new JsonObject
             {
-                ["FullName"] = a.Configuration["FullName"],
+                ["FullName"] = a.Configuration[FullNamePath],
                 ["Deployment"] = deployment.Name,
                 ["Environment"] = deployment.Environment,
                 ["Bases"] = bases,
@@ -99,7 +102,7 @@ public sealed partial class AppContextConfiguration
                     {
                         ["Name"] = i.Name,
                         ["Index"] = i.Index,
-                        ["FullName"] = resolved["FullName"],
+                        ["FullName"] = resolved[FullNamePath],
                         ["Arguments"] = new JsonArray( (JsonNode?)$"--Instance={i.Name}" ),
                         ["Secrets"] = instanceSecrets,
                         ["OptionalSecrets"] = instanceOptionalSecrets,

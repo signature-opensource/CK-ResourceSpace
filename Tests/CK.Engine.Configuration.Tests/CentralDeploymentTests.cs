@@ -22,7 +22,7 @@ public class CentralDeploymentTests
             "Front": {
               "RootPath": "Front",
               "App": {
-                "Local": { "HttpEndpoint": { "Urls": "http://localhost:5300" } },
+                "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "http://localhost:5300" } } },
                 "Demo": { "Password": "pass" },
                 "$PER_DEPLOYMENT": [ "Demo" ]
               }
@@ -80,7 +80,7 @@ public class CentralDeploymentTests
         var central = Create( _central,
                               ("#Production", """
                                     {
-                                      "AppContexts": { "Front": { "App": { "Local": { "HttpEndpoint": { "Urls": "https://*:443" } }, "Demo": null } } },
+                                      "AppContexts": { "Front": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "https://*:443" } } }, "Demo": null } } },
                                       "Links": [ { "From": "$Front", "To": "$Auth3", "Link": { "Address": "tcp:auth3:37300", "AutoTrustKey": "Never" } } ]
                                     }
                                     """),
@@ -95,7 +95,7 @@ public class CentralDeploymentTests
         var production = deployments[0];
         production.Configuration.Configuration["Domain"].ShouldBe( "Sample/Auth3" );
         production.Configuration.Configuration["Environment"].ShouldBe( "#Production" );
-        production.Configuration.Configuration["AppContexts:Front:App:Local:HttpEndpoint:Urls"].ShouldBe( "https://*:443" );
+        production.Configuration.Configuration["AppContexts:Front:App:AppIdentity:Local:HttpEndpoint:Urls"].ShouldBe( "https://*:443" );
         production.Configuration.Configuration.TryGetSection( "AppContexts:Front:App:Demo" ).ShouldBeNull();
         production.Configuration.Configuration["Defaults:App:Logging:LogLevel:Default"].ShouldBe( "Warning" );
 
@@ -108,7 +108,7 @@ public class CentralDeploymentTests
         var paris = deployments[2];
         paris.Configuration.Configuration["Domain"].ShouldBe( "Paris/Shop" );
         paris.Configuration.Configuration["AppContexts:Front:App:Demo:Password"].ShouldBe( "other" );
-        paris.Configuration.Configuration["AppContexts:Front:App:Local:HttpEndpoint:Urls"].ShouldBe( "http://localhost:5300" );
+        paris.Configuration.Configuration["AppContexts:Front:App:AppIdentity:Local:HttpEndpoint:Urls"].ShouldBe( "http://localhost:5300" );
 
         // The merged file is written when it changes.
         staging.WriteMergedFile( TestHelper.Monitor, central ).ShouldBeTrue();
@@ -128,7 +128,7 @@ public class CentralDeploymentTests
         var central = Create( _central,
                               ("#Production", """
                                     {
-                                      "AppContexts": { "Front": { "App": { "Local": { "HttpEndpoint": { "Urls": "https://*:443" } }, "Demo": null } } },
+                                      "AppContexts": { "Front": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "https://*:443" } } }, "Demo": null } } },
                                       "Links": [ { "From": "$Front", "To": "$Auth3", "Link": { "Address": "tcp:auth3:37300", "AutoTrustKey": "Never" } } ]
                                     }
                                     """),
@@ -136,7 +136,7 @@ public class CentralDeploymentTests
         var deployments = Load( central );
         var appKeys = new Dictionary<string, IReadOnlyList<(string, string)>>
         {
-            { "$Front", [("Local:HttpEndpoint:Urls", "[ConfigurationPerDeployment( \"Party:Urls\" )] of 'HttpEndpointFeatureDriver'"), ("Logging:LogLevel:Default", "a test")] }
+            { "$Front", [("AppIdentity:Local:HttpEndpoint:Urls", "[ConfigurationPerDeployment( \"Party:Urls\" )] of 'HttpEndpointFeatureDriver'"), ("Logging:LogLevel:Default", "a test")] }
         };
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
@@ -150,12 +150,12 @@ public class CentralDeploymentTests
             // #Staging writes nothing: everything it inherits from #Production is an error.
             deployments[1].CheckPerDeployment( TestHelper.Monitor, central, "Front", appKeys ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "inherits \"Links:0:Link:AutoTrustKey\" (\"$PER_DEPLOYMENT\" of" ) );
-            texts.ShouldContain( t => t.Contains( "inherits \"AppContexts:Front:App:Local:HttpEndpoint:Urls\" ([ConfigurationPerDeployment" ) );
+            texts.ShouldContain( t => t.Contains( "inherits \"AppContexts:Front:App:AppIdentity:Local:HttpEndpoint:Urls\" ([ConfigurationPerDeployment" ) );
             // "Demo" is removed by #Production: nothing to inherit.
             texts.ShouldNotContain( t => t.Contains( "App:Demo" ) );
         }
         // Without the "Defaults:App" key, #Production is fine: its array of links replaces the central one whole.
-        deployments[0].CheckPerDeployment( TestHelper.Monitor, central, "Front", new Dictionary<string, IReadOnlyList<(string, string)>> { { "$Front", [("Local:HttpEndpoint:Urls", "x")] } } )
+        deployments[0].CheckPerDeployment( TestHelper.Monitor, central, "Front", new Dictionary<string, IReadOnlyList<(string, string)>> { { "$Front", [("AppIdentity:Local:HttpEndpoint:Urls", "x")] } } )
                       .ShouldBeTrue();
     }
 
@@ -248,15 +248,15 @@ public class CentralDeploymentTests
     {
         var engine = new EngineConfiguration();
         var app = new AppConfiguration( "Front", "C:/Front.App", "C:/Front.Host", ImmutableConfigurationSection.CreateFromJson( "Apps", "Front", "{}" ), engine.FirstBinPath );
-        app.DeclareAnchor( "Local", ["Party"], ["Defaults"] );
-        app.DeclareAnchor( "Parties:0", ["Party", "Remote"], ["Defaults"] );
-        app.AddPerDeploymentKey( "StoreRootPath" );
+        app.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        app.DeclareAnchor( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
+        app.AddPerDeploymentKey( "AppIdentity:StoreRootPath" );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor,
                                                           app,
                                                           [new PackageConfigurationPerDeployment( "HttpEndpointFeatureDriver", ["HttpEndpoint"], "Party:Urls" )],
                                                           [],
                                                           out var keys ).ShouldBeTrue();
-        keys.Select( k => k.Pattern ).ShouldBe( ["StoreRootPath", "Local:HttpEndpoint:Urls", "Defaults:HttpEndpoint:Urls", "Parties:[*]:HttpEndpoint:Urls"] );
+        keys.Select( k => k.Pattern ).ShouldBe( ["AppIdentity:StoreRootPath", "AppIdentity:Local:HttpEndpoint:Urls", "AppIdentity:Defaults:HttpEndpoint:Urls", "AppIdentity:Remotes:Back:HttpEndpoint:Urls"] );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, app, [new PackageConfigurationPerDeployment( "X", ["X"], "Urls" )], [], out _ )
                                .ShouldBeFalse();
         // A kind of anchors that no contributor declares.
@@ -269,13 +269,14 @@ public class CentralDeploymentTests
     {
         var engine = new EngineConfiguration();
         var app = new AppConfiguration( "Front", "C:/Front.App", "C:/Front.Host", ImmutableConfigurationSection.CreateFromJson( "Apps", "Front", "{}" ), engine.FirstBinPath );
-        app.DeclareAnchor( "Local", ["Party"], ["Defaults"] );
-        app.DeclareAnchor( "Parties:0", ["Party", "Remote"], ["Defaults"] );
-        app.DeclareAnchor( "Parties:1", ["Party", "Remote", "RemoteTemplate"] );
+        app.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        app.DeclareAnchor( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
+        app.DeclareAnchor( "AppIdentity:Remotes:Workers", ["Party", "Remote", "RemoteTemplate"] );
         app.AddPerDeploymentPartyKey( "Remote", "Address" );
         app.AddPerDeploymentPartyKey( "remote", "address" );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, app, [], [], out var keys ).ShouldBeTrue();
-        keys.Select( k => k.Pattern ).ShouldBe( ["Parties:[*]:Address", "Defaults:Address"] );
+        // One pattern per remote (a member, not an item): its own path, then its fallbacks.
+        keys.Select( k => k.Pattern ).ShouldBe( ["AppIdentity:Remotes:Back:Address", "AppIdentity:Defaults:Address", "AppIdentity:Remotes:Workers:Address"] );
     }
 
     [Test]
@@ -285,7 +286,7 @@ public class CentralDeploymentTests
         var fleet = new AppConfiguration( "Trolley",
                                           "C:/Trolley.App",
                                           "C:/Trolley.Host",
-                                          ImmutableConfigurationSection.CreateFromJson( "Apps", "Trolley", """{ "FullName": "Sample/$Trolley-{Index}", "InstanceCount": 2 }""" ),
+                                          ImmutableConfigurationSection.CreateFromJson( "Apps", "Trolley", """{ "AppIdentity": { "FullName": "Sample/$Trolley-{Index}" }, "InstanceCount": 2 }""" ),
                                           engine.FirstBinPath );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, fleet, [], [], out var keys ).ShouldBeTrue();
         keys.Select( k => k.Pattern ).ShouldBe( ["InstanceCount", "Instances", "MaxInstanceCount"] );
@@ -389,10 +390,9 @@ public class CentralDeploymentTests
         File.WriteAllText( builder.AppendPart( "ckonf.json" ), """
             {
               "App": {
-                "FullName": "Sample/$Backs-{Name}/#Production",
                 "InstanceCount": 2,
                 "MaxInstanceCount": 4,
-                "Local": { "Port": "tcp:0.0.0.0:{38000+Index}" },
+                "AppIdentity": { "FullName": "Sample/$Backs-{Name}/#Production", "Local": { "Port": "tcp:0.0.0.0:{38000+Index}" } },
                 "Db": { "$SECRET": "Db" },
                 "Key": { "$SECRET": "Backs:{Name}:Key" },
                 "Ticket": { "$SECRET?": "Enlist:{Name}" },
@@ -403,7 +403,7 @@ public class CentralDeploymentTests
         Directory.CreateDirectory( root.AppendPart( "Backs.App" ) );
         Directory.CreateDirectory( root.AppendPart( "Backs.Host" ) );
         var app = AppContextConfiguration.Load( TestHelper.Monitor, builder, "bin/Debug/net10.0", null, out _ ).ShouldNotBeNull();
-        var keys = new Dictionary<string, IReadOnlyList<(string, string)>> { { "$Backs", [("Local:Port", "test")] } };
+        var keys = new Dictionary<string, IReadOnlyList<(string, string)>> { { "$Backs", [("AppIdentity:Local:Port", "test")] } };
         app.WriteDeploymentManifests( TestHelper.Monitor, production, keys ).ShouldBeTrue();
 
         var m = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( root.Combine( "Backs.Host/$StObjGen/Deployment.manifest" ) ) )!;
@@ -413,7 +413,7 @@ public class CentralDeploymentTests
         m["Secrets"]!.AsArray().Select( s => s!.GetValue<string>() ).ShouldBe( ["Backs:{Name}:Key", "Db"] );
         // An optional secret also required is required.
         m["OptionalSecrets"]!.AsArray().Select( s => s!.GetValue<string>() ).ShouldBe( ["Enlist:{Name}"] );
-        m["PerDeployment"]!["Local:Port"]!.GetValue<string>().ShouldBe( "tcp:0.0.0.0:{38000+Index}" );
+        m["PerDeployment"]!["AppIdentity:Local:Port"]!.GetValue<string>().ShouldBe( "tcp:0.0.0.0:{38000+Index}" );
         var configured = m["Instances"]!["Configured"]!.AsArray();
         configured.Count.ShouldBe( 2 );
         configured[1]!["Name"]!.GetValue<string>().ShouldBe( "2" );
@@ -422,7 +422,7 @@ public class CentralDeploymentTests
         configured[1]!["Arguments"]![0]!.GetValue<string>().ShouldBe( "--Instance=2" );
         configured[1]!["Secrets"]!.AsArray().Select( s => s!.GetValue<string>() ).ShouldBe( ["Backs:2:Key", "Db"] );
         configured[1]!["OptionalSecrets"]!.AsArray().Select( s => s!.GetValue<string>() ).ShouldBe( ["Enlist:2"] );
-        configured[1]!["PerDeployment"]!["Local:Port"]!.GetValue<string>().ShouldBe( "tcp:0.0.0.0:38002" );
+        configured[1]!["PerDeployment"]!["AppIdentity:Local:Port"]!.GetValue<string>().ShouldBe( "tcp:0.0.0.0:38002" );
         m["Instances"]!["Dynamic"]!["From"]!.GetValue<int>().ShouldBe( 3 );
         m["Instances"]!["Dynamic"]!["To"]!.GetValue<int>().ShouldBe( 4 );
 
@@ -433,7 +433,7 @@ public class CentralDeploymentTests
         markdown.ShouldContain( "`PublishSingleFile=true`" );
         markdown.ShouldContain( "- Secrets: `Backs:{Name}:Key`, `Db`" );
         markdown.ShouldContain( "- Optional secrets: `Enlist:{Name}`" );
-        markdown.ShouldContain( "| Local:Port | `tcp:0.0.0.0:{38000+Index}` |" );
+        markdown.ShouldContain( "| AppIdentity:Local:Port | `tcp:0.0.0.0:{38000+Index}` |" );
         markdown.ShouldContain( "- `2`: `Sample/$Backs-2/#Production`" );
         markdown.ShouldContain( "- Dynamic: from 3 to 4" );
     }

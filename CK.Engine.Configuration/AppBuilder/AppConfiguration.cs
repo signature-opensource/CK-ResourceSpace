@@ -17,7 +17,6 @@ public sealed class AppConfiguration
     readonly HashSet<string> _compileKeys;
     readonly HashSet<string> _compileValues;
     readonly HashSet<string> _declarationKeys;
-    readonly Dictionary<string, string> _projectedSections;
     readonly Dictionary<string, string> _projectedValues;
     readonly List<ConfigurationLockEntry> _locks;
     readonly Dictionary<string, ConfigurationAnchor> _anchors;
@@ -57,7 +56,6 @@ public sealed class AppConfiguration
         _perDeploymentKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _perDeploymentPartyKeys = new HashSet<(string, string)>( KindPathComparer.Instance );
         _declarationKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-        _projectedSections = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         _projectedValues = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         _locks = new List<ConfigurationLockEntry>();
         _anchors = new Dictionary<string, ConfigurationAnchor>( StringComparer.OrdinalIgnoreCase );
@@ -267,29 +265,6 @@ public sealed class AppConfiguration
     }
 
     /// <summary>
-    /// Declares that a key of the <see cref="Configuration"/> is projected in a section of the host's "appsettings.json":
-    /// the keys of a party ("FullName", "Local"...) are directly in the App in "ckonf.json", and in the "CK-AppIdentity"
-    /// section of the host.
-    /// </summary>
-    /// <param name="key">The key of the <see cref="Configuration"/>.</param>
-    /// <param name="sectionName">The section of the host's configuration.</param>
-    public void ProjectInSection( string key, string sectionName )
-    {
-        Throw.CheckNotNullOrWhiteSpaceArgument( key );
-        Throw.CheckNotNullOrWhiteSpaceArgument( sectionName );
-        if( _projectedSections.TryGetValue( key, out var already ) && !already.Equals( sectionName, StringComparison.OrdinalIgnoreCase ) )
-        {
-            Throw.InvalidOperationException( $"The key '{key}' of {this} is already projected in the section '{already}'." );
-        }
-        _projectedSections[key] = sectionName;
-    }
-
-    /// <summary>
-    /// Gets the keys declared by <see cref="ProjectInSection(string, string)"/> and their section.
-    /// </summary>
-    public IReadOnlyDictionary<string, string> ProjectedSections => _projectedSections;
-
-    /// <summary>
     /// Projects a value at a path of the host's "appsettings.json" (outside its App's keys): a run time setting that a
     /// contributor deduces. The first part of the path is a root section of the host that can't be a key of the App.
     /// </summary>
@@ -434,20 +409,7 @@ public sealed class AppConfiguration
     /// </summary>
     public IReadOnlyCollection<string> BurntHandles => _burntHandles;
 
-    internal void AddBurntHandle( string hostPath ) => _burntHandles.Add( hostPath );
-
-    /// <summary>
-    /// Gets the path of a key of the <see cref="Configuration"/> in the host's configuration: in its section when its
-    /// first segment is projected in one (see <see cref="ProjectInSection(string, string)"/>), otherwise the same path
-    /// (a key of a configurable singleton or real object, <c>"X:Y"</c>, included).
-    /// </summary>
-    /// <param name="path">The path relative to <see cref="Configuration"/>.</param>
-    /// <returns>The path in the host's configuration.</returns>
-    public string ToHostPath( string path )
-    {
-        var first = path.Split( ':', 2 )[0];
-        return _projectedSections.TryGetValue( first, out var section ) ? $"{section}:{path}" : path;
-    }
+    internal void AddBurntHandle( string path ) => _burntHandles.Add( path );
 
     /// <inheritdoc />
     public override string ToString() => $"App '{Name}'";

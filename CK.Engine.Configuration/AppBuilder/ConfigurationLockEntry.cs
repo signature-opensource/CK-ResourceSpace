@@ -32,7 +32,7 @@ public sealed class ConfigurationLockEntry
     }
 
     /// <summary>
-    /// Gets the configuration path of the object that holds the "$LOCK" ("ckonf:App:Parties:0").
+    /// Gets the configuration path of the object that holds the "$LOCK" ("ckonf:App:AppIdentity:Remotes:Front").
     /// </summary>
     public string ObjectPath { get; }
 

@@ -99,7 +99,7 @@ public sealed partial class AppContextConfiguration
             {
                 foreach( var anchorPath in a.Fallbacks.Prepend( a.Path ) )
                 {
-                    // An anchor in an array ("Parties:0") is any item: a pattern has no index.
+                    // An anchor in an array ("Items:0") is any item: a pattern has no index.
                     var objectPath = string.Join( ':', anchorPath.Split( ':' ).Select( s => ConfigurationPathPattern.IsIndex( s ) ? "[*]" : s ) );
                     var k = (objectPath.Length == 0 ? path : $"{objectPath}:{path}", source);
                     if( !keys.Contains( k ) ) keys.Add( k );

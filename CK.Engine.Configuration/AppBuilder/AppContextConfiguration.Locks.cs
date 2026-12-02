@@ -266,7 +266,7 @@ public sealed partial class AppContextConfiguration
                 }
                 isInit |= Record( full, level, resolved, resolvedHandle, required != null, source );
             }
-            if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( _app.ToHostPath( Combine( anchor.Path, pattern.Text ) ) );
+            if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( Combine( anchor.Path, pattern.Text ) );
         }
 
         void LockPlain( string objectPath, ConfigurationPathPattern pattern, ConfigurationLevel level, string source )
@@ -295,7 +295,7 @@ public sealed partial class AppContextConfiguration
                 var full = Combine( objectPath, c );
                 isInit |= Record( full, level, Value( full ), Handle( full ), false, source );
             }
-            if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( _app.ToHostPath( Combine( objectPath, pattern.Text ) ) );
+            if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( Combine( objectPath, pattern.Text ) );
         }
 
         // Returns true when the value is an Init value of the host (not a compile key).
@@ -357,21 +357,20 @@ public sealed partial class AppContextConfiguration
                 if( l.Level != ConfigurationLevel.Compile || !l.IsInit ) continue;
                 if( l.Handle is SecretHandle h )
                 {
-                    var hostPath = _app.ToHostPath( path );
-                    _app.AddBurntHandle( $"{hostPath}:{h.Key}" );
-                    if( _secrets.TryResolve( _monitor, hostPath, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, out var secret, ref _success ) )
+                    _app.AddBurntHandle( $"{path}:{h.Key}" );
+                    if( _secrets.TryResolve( _monitor, path, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, out var secret, ref _success ) )
                     {
-                        b.CompiledValues[hostPath] = secret;
+                        b.CompiledValues[path] = secret;
                     }
                 }
-                else b.CompiledValues[_app.ToHostPath( path )] = l.Value;
+                else b.CompiledValues[path] = l.Value;
                 _app.AddBurntKey( path );
             }
             b.CompiledLocks.UnionWith( _hostLocks );
             // The run values restricted below Run: the dynamic configuration doesn't change them.
             foreach( var path in _app.RunValues )
             {
-                if( _locked.TryGetValue( path, out var l ) && l.Level < ConfigurationLevel.Run ) b.LockedRunValues.Add( _app.ToHostPath( path ) );
+                if( _locked.TryGetValue( path, out var l ) && l.Level < ConfigurationLevel.Run ) b.LockedRunValues.Add( path );
             }
         }
 
@@ -379,17 +378,16 @@ public sealed partial class AppContextConfiguration
         {
             if( s.Value != null )
             {
-                var hostPath = _app.ToHostPath( path );
                 // A handle: the secret is resolved, its value is burnt at the path of the value.
-                if( ConfigurationSecret.IsHandlePath( hostPath, out var valuePath, out var isOptional ) )
+                if( ConfigurationSecret.IsHandlePath( path, out var valuePath, out var isOptional ) )
                 {
-                    _app.AddBurntHandle( hostPath );
+                    _app.AddBurntHandle( path );
                     if( _secrets.TryResolve( _monitor, valuePath, s.Value, isOptional, out var secret, ref _success ) )
                     {
                         b.CompiledValues[valuePath] = secret;
                     }
                 }
-                else b.CompiledValues[hostPath] = s.Value;
+                else b.CompiledValues[path] = s.Value;
             }
             foreach( var c in s.GetChildren() ) BurnLeaves( b, Combine( path, c.Key ), c );
         }

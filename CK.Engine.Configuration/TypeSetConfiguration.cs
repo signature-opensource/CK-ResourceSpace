@@ -59,7 +59,7 @@ public sealed class TypeSetConfiguration
     public static IReadOnlySet<string> Keys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "Types", "ExcludedTypes" };
 
     /// <summary>
-    /// Reads a set from the <see cref="Keys"/> of a section (a local party's "Local", a client's section): each one is a
+    /// Reads a set from the <see cref="Keys"/> of a section (a client's section): each one is a
     /// type name or a list of type names (assembly qualified). The other keys of the section are not the set's: they are
     /// ignored. The exclusions apply downward: a type that the <paramref name="parent"/> excludes can't be added, and the
     /// exclusions of the parent are the ones of this set.

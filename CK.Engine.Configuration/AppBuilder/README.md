@@ -21,8 +21,8 @@ with the configuration of its host, and its configurable real objects. An AppCon
     "Name": "$Front",
     // A configurable singleton of this App, by its name.
     "Globalization": { "ActiveCultures": "fr, en" },
-    "FullName": "Sample/Auth3/$Front/#Dev",
-    "Local": { ... },
+    // The identity of the App: a configurable singleton too (CK.AppIdentity).
+    "AppIdentity": { "FullName": "Sample/Auth3/$Front/#Dev", "Local": { ... } },
     "CK-Monitoring": { ... }
   }
 }
@@ -38,7 +38,7 @@ An AppContext of several Apps (they share its real objects: one database) lists 
       "Name": "$Back1",
       "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
                  { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
-      "FullName": "Sample/MultiBinPath/$Back1/#Dev"
+      "AppIdentity": { "FullName": "Sample/MultiBinPath/$Back1/#Dev" }
     },
     { "Name": "$Back2", ... }
   ]
@@ -94,8 +94,8 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   order of the Apps means nothing: the engine receives them sorted by name.
 - **The host's `appsettings.json` is a projection of its App, its run time keys only:** its content without the
   compile time keys (the ones above, and the ones the contributors declare: `AppConfiguration.AddCompileKey` and the
-  burnt `AppConfiguration.AddCompileValue`), the keys
-  that the contributors project in a section moved in it (the keys of the party in `"CK-AppIdentity"`). It is
+  burnt `AppConfiguration.AddCompileValue`), and the values that the contributors project in the root sections of the
+  host (`AppConfiguration.ProjectValue`). It is
   generated (its first line says so) and written only when it changes: edit the `ckonf.json`, not the projection.
 - **The host's `architecture.md` describes the App from its content,** with its compile time choices: its projects,
   its type set, its configurable types by package, then the sections that the contributors add
@@ -133,10 +133,10 @@ the projection.
     "PrimaryServer": {
       "RootPath": "PrimaryServer",
       "SqlServer": { ... },
-      "Apps": [ { "Name": "$Auth3", "Local": { ... } }, { "Name": "$Jobs", "Local": { ... } } ]
+      "Apps": [ { "Name": "$Auth3", "AppIdentity": { ... } }, { "Name": "$Jobs", "AppIdentity": { ... } } ]
     },
     // The Builder "Front/Front.Builder"; its single App "$Front" is "Front/Auth3.Front.App".
-    "Front": { "RootPath": "Front", "App": { "Local": { ... } } }
+    "Front": { "RootPath": "Front", "App": { "AppIdentity": { ... } } }
   },
   // The links between the parties, read by the AppIdentity contributor.
   "Links": [ ... ]
@@ -245,11 +245,13 @@ contributors) are `Init`. The configuration can only lower it:
 
 ```jsonc
 "App": {
-  "Parties": [ ... ],
-  // The patterns are relative to the object that holds the "$LOCK": ':' paths, where a whole segment "*" is any member
-  // of an object and "[*]" any item of an array. An index ("Parties:0") is refused: it is not an identity.
-  "$LOCK": { "Parties:[*]:Address": "Compile" },
-  "Defaults": { "$LOCK": { "KeyManagement:AutoTrustKey": "Compile" } }
+  "AppIdentity": {
+    "Remotes": { ... },
+    // The patterns are relative to the object that holds the "$LOCK": ':' paths, where a whole segment "*" is any member
+    // of an object and "[*]" any item of an array. An index ("Urls:0") is refused: it is not an identity.
+    "$LOCK": { "Remotes:*:Address": "Compile" },
+    "Defaults": { "$LOCK": { "KeyManagement:AutoTrustKey": "Compile" } }
+  }
 }
 ```
 
@@ -350,7 +352,6 @@ Then it receives an `AppBuilderContext`:
     projection empties (all its keys are compile time keys) is written as `true`.
   - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a party's, a client's:
     see `TypeSetConfiguration`): a subset of its types, computed at the start of the build.
-  - `AppConfiguration.ProjectInSection( key, sectionName )` moves a key in a section of the projection.
   - `AppConfiguration.DeclareInitSection( path )` declares a section read at start: a `"$LOCK"` can restrict it.
   - `AppConfiguration.DeclareAnchor( path, kinds, fallbacks )` declares an anchor (see above).
 - `IAppBuilderContributor.AnchorKinds` are all the kinds of the anchors that the contributor declares (see above).
