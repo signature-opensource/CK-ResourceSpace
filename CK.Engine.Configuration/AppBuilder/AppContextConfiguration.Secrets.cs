@@ -12,7 +12,7 @@ public sealed partial class AppContextConfiguration
     /// Checks the secrets (see <see cref="ConfigurationSecret"/>) of the Apps (the projected configurable real objects
     /// included): a handle
     /// (<c>{ "$SECRET": "&lt;Name&gt;" }</c>) must be alone in its object and have a valid name; a plain value where a
-    /// secret is declared (<see cref="AppConfiguration.AddSecretKey(string)"/>, <see cref="ConfigurationSecretAttribute"/>)
+    /// secret is declared (<see cref="AppConfiguration.AddSecretKey(string)"/>, a <see cref="ConfigurationSecretValue"/> of a model)
     /// is reported: the development configuration accepts it, a handle keeps it out of the files. The name of a handle of
     /// a fleet App (a template: "InstanceCount", "Instances" or "MaxInstanceCount") may use its placeholders
     /// (<c>"Worker:{Name}:Key"</c>: a secret per instance): the name of each instance is checked (the configured ones and
@@ -74,11 +74,16 @@ public sealed partial class AppContextConfiguration
         }
         foreach( var p in packageSecrets )
         {
-            var source = $"[ConfigurationSecret( \"{p.Attribute.Path}\" )] of '{p.TypeName}'";
-            var parts = p.Attribute.Path?.Split( ':', 2 );
-            if( parts == null || parts.Length != 2 || parts[0].Length == 0 )
+            var source = $"the secret '{p.Path}' of '{p.TypeName}'";
+            var parts = p.Path?.Split( ':', 2 );
+            if( parts == null || parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 )
             {
-                monitor.Error( $"Invalid {source}: its path is the kind of the parties, then the path in the section of the type (\"Party:Oidc:*:ClientSecret\")." );
+                monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the section of the type (\"Party:Schemes:*:ClientSecret\")." );
+                success = false;
+                continue;
+            }
+            if( !app.CheckAnchorKind( monitor, parts[0], source ) )
+            {
                 success = false;
                 continue;
             }
@@ -219,13 +224,14 @@ public sealed partial class AppContextConfiguration
 }
 
 /// <summary>
-/// A secret declared by a configurable type of an App (<see cref="ConfigurationSecretAttribute"/>): the builder gives them
-/// to <see cref="AppContextConfiguration.CheckSecrets"/>.
+/// A secret of the configuration model of a configurable type of an App, whose sections are in the anchors of a kind
+/// (a <see cref="ConfigurationSecretValue"/> property, see <see cref="IAppBuilderContributor.ResolveModel"/>): the builder
+/// gives them to <see cref="AppContextConfiguration.CheckSecrets"/>.
 /// </summary>
 /// <param name="TypeName">The name of the type that declares it (for the messages).</param>
 /// <param name="Sections">
 /// The paths of the sections of the type relative to an anchor: its configurable name for a feature, the section in
 /// each of its owners for an option (see <see cref="IAppBuilderContributor.ResolveSections"/>).
 /// </param>
-/// <param name="Attribute">The attribute.</param>
-public sealed record PackageConfigurationSecret( string TypeName, IReadOnlyList<string> Sections, ConfigurationSecretAttribute Attribute );
+/// <param name="Path">The kind of the anchors, then the path of the secret in the section of the type (patterns allowed).</param>
+public sealed record PackageConfigurationSecret( string TypeName, IReadOnlyList<string> Sections, string Path );

@@ -153,6 +153,35 @@ public class ConfigurationLockTests
     }
 
     [Test]
+    public void a_package_restriction_of_an_unknown_kind_is_an_error()
+    {
+        var app = Load( $$"""
+            {
+              "App": {
+                {{_party}}
+              }
+            }
+            """ );
+        var front = app.Apps.Single();
+        DeclareParty( front );
+        // A typo: the kind is "OpenedRemoteTemplate". It would apply to nothing, silently.
+        var typo = new PackageConfigurationLock( "KeyManagementFeatureDriver",
+                                                 ["KeyManagement"],
+                                                 new ConfigurationLockAttribute( "OpenRemoteTemplate:AutoTrustKey", ConfigurationLevel.Compile ) { Value = "Never" } );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.ApplyLocks( TestHelper.Monitor, a => [typo] ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "'OpenRemoteTemplate'" ) && t.Contains( "no builder contributor declares" ) );
+        }
+        // A declared kind without anchor (an App without tenant) applies to nothing: no error.
+        front.DeclareAnchorKinds( ["TenantTemplate"] );
+        var tenant = new PackageConfigurationLock( "KeyManagementFeatureDriver",
+                                                   ["KeyManagement"],
+                                                   new ConfigurationLockAttribute( "TenantTemplate:AutoTrustKey", ConfigurationLevel.Compile ) );
+        app.ApplyLocks( TestHelper.Monitor, a => [tenant] ).ShouldBeTrue();
+    }
+
+    [Test]
     public void a_package_restriction_of_an_option_applies_in_each_section_of_its_owners()
     {
         var app = Load( """

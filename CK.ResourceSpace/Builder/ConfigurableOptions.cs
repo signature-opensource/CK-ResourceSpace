@@ -51,8 +51,8 @@ public static class ConfigurableOptions
     /// Finds the options of a level in a type set: the concrete classes that implement <see cref="IConfigurableOption{TOwner}"/>
     /// (once) whose owner type is assignable to one of the <paramref name="ownerKinds"/>. Each one must be decorated with
     /// exactly one <see cref="IConfigurableOptionAttribute"/> whose <see cref="IConfigurableOptionAttribute.OwnerKind"/>
-    /// is assignable from its owner, and have one public constructor with at most one <see cref="IConfiguration"/>
-    /// parameter (its configuration; what the other parameters are is the level's business).
+    /// is assignable from its owner, and have one public constructor without <see cref="IConfiguration"/> parameter: an
+    /// option takes its configuration model or nothing (what its parameters are is the level's business).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="typeSet">The type set.</param>
@@ -101,21 +101,14 @@ public static class ConfigurableOptions
             var ctors = t.GetConstructors();
             if( ctors.Length != 1 )
             {
-                monitor.Error( $"The option '{t.ToCSharpName()}' must have exactly one public constructor (its IConfiguration parameter is its configuration)." );
+                monitor.Error( $"The option '{t.ToCSharpName()}' must have exactly one public constructor." );
                 success = false;
                 continue;
             }
-            var parameters = ctors[0].GetParameters();
-            if( parameters.Count( p => p.ParameterType == typeof( IConfiguration ) ) > 1 )
-            {
-                monitor.Error( $"The constructor of the option '{t.ToCSharpName()}' has more than one IConfiguration parameter: an option has one configuration." );
-                success = false;
-                continue;
-            }
-            var section = parameters.FirstOrDefault( p => p.ParameterType != typeof( IConfiguration ) && typeof( IConfiguration ).IsAssignableFrom( p.ParameterType ) );
+            var section = ctors[0].GetParameters().FirstOrDefault( p => typeof( IConfiguration ).IsAssignableFrom( p.ParameterType ) );
             if( section != null )
             {
-                monitor.Error( $"The parameter '{section.Name}' of the option '{t.ToCSharpName()}' is a '{section.ParameterType.ToCSharpName()}': the configuration of an option is a plain IConfiguration." );
+                monitor.Error( $"The parameter '{section.Name}' of the option '{t.ToCSharpName()}' is a '{section.ParameterType.ToCSharpName()}': an option takes its configuration model (an IConfigurationModel) or nothing, never a raw section." );
                 success = false;
                 continue;
             }

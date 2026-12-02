@@ -21,6 +21,7 @@ public sealed class AppConfiguration
     readonly Dictionary<string, string> _projectedValues;
     readonly List<ConfigurationLockEntry> _locks;
     readonly Dictionary<string, ConfigurationAnchor> _anchors;
+    readonly HashSet<string> _anchorKinds = new( StringComparer.OrdinalIgnoreCase );
     readonly HashSet<string> _initSections;
     readonly HashSet<string> _burntKeys;
     readonly HashSet<string> _burntHandles = new( StringComparer.OrdinalIgnoreCase );
@@ -196,8 +197,8 @@ public sealed class AppConfiguration
 
     /// <summary>
     /// Declares that the values at a path are secrets (see <see cref="ConfigurationSecret"/>): their configuration should
-    /// be a handle. For the readers that read their keys by hand; a configurable type declares its secrets with
-    /// <see cref="ConfigurationSecretAttribute"/>. See <see cref="AppContextConfiguration.CheckSecrets"/>.
+    /// be a handle. For the readers that read their keys by hand; the secrets of a configuration model are its
+    /// <see cref="ConfigurationSecretValue"/> properties. See <see cref="AppContextConfiguration.CheckSecrets"/>.
     /// </summary>
     /// <param name="path">
     /// The path of the values, relative to <see cref="Configuration"/> (with ':' separators): it may contain the patterns
@@ -238,7 +239,7 @@ public sealed class AppConfiguration
     /// Declares that a property of the parties of a kind is "per deployment" (see <see cref="CentralDeployment"/>): the
     /// "Address" of a remote is <c>AddPerDeploymentPartyKey( "Remote", "Address" )</c>. The property is directly in each
     /// anchor of the kind (and in its fallbacks), not in the section of a feature (this is what
-    /// <c>[ConfigurationPerDeployment]</c> declares).
+    /// <c>[ConfigurationPerDeployment]</c> declares). The kind must be known (see <see cref="AnchorKinds"/>).
     /// </summary>
     /// <param name="kind">The kind of the anchors (see <see cref="DeclareAnchor"/>).</param>
     /// <param name="path">The path of the property in the party (with ':' separators, patterns allowed).</param>
@@ -331,7 +332,7 @@ public sealed class AppConfiguration
     /// come from fallback sections (the "Defaults" above a party). A <c>"$LOCK"</c> in an anchor, or in one of its
     /// fallbacks, locks the value of the anchor: its own value, otherwise the one of its first fallback that has it. The
     /// restrictions of the packages (<see cref="ConfigurationLockAttribute"/>) target the anchors by their kinds.
-    /// Declaring a path twice adds its kinds.
+    /// Declaring a path twice adds its kinds. The kinds are declared (see <see cref="AnchorKinds"/>).
     /// </summary>
     /// <param name="path">The path of the anchor, relative to <see cref="Configuration"/>.</param>
     /// <param name="kinds">The kinds of the anchor.</param>
@@ -346,14 +347,43 @@ public sealed class AppConfiguration
         }
         else
         {
-            _anchors.Add( path, new ConfigurationAnchor( path, kinds, fallbacks ) );
+            _anchors.Add( path, a = new ConfigurationAnchor( path, kinds, fallbacks ) );
         }
+        _anchorKinds.UnionWith( a.Kinds );
     }
 
     /// <summary>
     /// Gets the anchors declared by <see cref="DeclareAnchor(string, IEnumerable{string}, IEnumerable{string}?)"/>.
     /// </summary>
     public IReadOnlyCollection<ConfigurationAnchor> Anchors => _anchors.Values;
+
+    /// <summary>
+    /// Declares kinds of anchors, even when the App has no anchor of these kinds (an App without Opened remote template
+    /// still knows the kind "OpenedRemoteTemplate"): the builder declares the <see cref="IAppBuilderContributor.AnchorKinds"/>
+    /// of its contributors in every App. A restriction that names a kind that is not declared is an error.
+    /// </summary>
+    /// <param name="kinds">The kinds.</param>
+    public void DeclareAnchorKinds( IEnumerable<string> kinds )
+    {
+        Throw.CheckNotNullArgument( kinds );
+        _anchorKinds.UnionWith( kinds );
+    }
+
+    /// <summary>
+    /// Gets the known kinds of anchors (case insensitive): the ones declared by <see cref="DeclareAnchorKinds"/> and the
+    /// ones of the <see cref="Anchors"/>. A restriction by kind (<see cref="ConfigurationLockAttribute"/>, the
+    /// kind-and-path form of <see cref="ConfigurationPerDeploymentAttribute"/>, a secret of a model read in anchors)
+    /// that names another kind is an error.
+    /// </summary>
+    public IReadOnlySet<string> AnchorKinds => _anchorKinds;
+
+    // Logs an error when a kind is unknown: a restriction that would apply to nothing, silently (a typo).
+    internal bool CheckAnchorKind( IActivityMonitor monitor, string kind, string source )
+    {
+        if( _anchorKinds.Contains( kind ) ) return true;
+        monitor.Error( $"Invalid {source}: the kind of anchors '{kind}' is unknown, no builder contributor declares it (the known kinds of {this} are '{_anchorKinds.Order( StringComparer.OrdinalIgnoreCase ).Concatenate( "', '" )}')." );
+        return false;
+    }
 
     /// <summary>
     /// Declares a section that the code reads when the application starts (<see cref="ConfigurationLevel.Init"/>): a

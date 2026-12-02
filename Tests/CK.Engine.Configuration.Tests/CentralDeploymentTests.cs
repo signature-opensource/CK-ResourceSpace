@@ -259,6 +259,9 @@ public class CentralDeploymentTests
         keys.Select( k => k.Pattern ).ShouldBe( ["StoreRootPath", "Local:HttpEndpoint:Urls", "Defaults:HttpEndpoint:Urls", "Parties:[*]:HttpEndpoint:Urls"] );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, app, [new PackageConfigurationPerDeployment( "X", ["X"], "Urls" )], [], out _ )
                                .ShouldBeFalse();
+        // A kind of anchors that no contributor declares.
+        AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, app, [new PackageConfigurationPerDeployment( "X", ["X"], "Parti:Urls" )], [], out _ )
+                               .ShouldBeFalse();
     }
 
     [Test]

@@ -49,10 +49,32 @@ public interface IAppBuilderContributor : IResourceGroup
     bool OnContributed( IActivityMonitor monitor, AppBuilderContext context ) => true;
 
     /// <summary>
+    /// Gets the kinds of the anchors that this contributor declares (<see cref="AppConfiguration.DeclareAnchor"/>), all
+    /// of them, even the ones that an App may not have: the builder declares them in every App
+    /// (<see cref="AppConfiguration.DeclareAnchorKinds"/>). A restriction by kind (<see cref="ConfigurationLockAttribute"/>,
+    /// <see cref="ConfigurationPerDeploymentAttribute"/>) that names a kind that no contributor declares is an error.
+    /// Empty by default.
+    /// </summary>
+    IEnumerable<string> AnchorKinds => [];
+
+    /// <summary>
+    /// Resolves the configuration model of a configurable type whose sections are in the anchors of a kind (a feature in
+    /// a party, an option in the section of its owner), and this kind: the builder declares the secrets
+    /// (<see cref="ConfigurationSecretValue"/> properties) and the values per deployment (<see cref="ConfigurationPerDeploymentAttribute"/>
+    /// properties) of the model in these anchors, in the sections of the type (see <see cref="ResolveSections"/>).
+    /// The first contributor that resolves a type wins. Returns null by default (the contributor doesn't know the type,
+    /// or the type has no model).
+    /// </summary>
+    /// <param name="configurableType">The configurable type.</param>
+    /// <returns>The model type and the kind of the anchors, or null.</returns>
+    (Type Model, string Kind)? ResolveModel( Type configurableType ) => null;
+
+    /// <summary>
     /// Resolves the sections of a configurable type, relative to the anchors that a <see cref="ConfigurationLockAttribute"/>
-    /// on it targets: the section of a type is its configurable name by default (a feature in a party), but the section
-    /// of an option is in the one of its owner, and an option of a base owner applies to every concrete owner of the App
-    /// (several sections). Called by the builder for the types that declare a restriction; the first contributor that
+    /// on it targets (or the secrets and values per deployment of its model, see <see cref="ResolveModel"/>): the section
+    /// of a type is its configurable name by default (a feature in a party), but the section of an option is in the one of
+    /// its owner, and an option of a base owner applies to every concrete owner of the App (several sections). Called by
+    /// the builder for the types that declare a restriction or whose model is resolved; the first contributor that
     /// resolves a type wins. Returns null by default (the contributor doesn't know the type).
     /// </summary>
     /// <param name="configurableType">The configurable type.</param>

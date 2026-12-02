@@ -13,8 +13,9 @@ public sealed partial class AppContextConfiguration
     ///     <item>its <see cref="AppConfiguration.PerDeploymentKeys"/>;</item>
     ///     <item>the size of a fleet: the "InstanceCount", "Instances" and "MaxInstanceCount" of an App that is a
     ///     template (see <see cref="ConfigurationTemplate.IsTemplate"/>);</item>
-    ///     <item>the declarations of its configurable types (<c>[ConfigurationPerDeployment( "Party:Urls" )]</c>: the path
-    ///     of each anchor of the kind and of its fallbacks, then the section of the type, then the rest of the path);</item>
+    ///     <item>the declarations of its configurable types whose sections are in anchors (<c>[ConfigurationPerDeployment( "Party:Urls" )]</c>
+    ///     on the type, or a <c>[ConfigurationPerDeployment]</c> property of its model: the path of each anchor of the kind
+    ///     and of its fallbacks, then the section of the type, then the rest of the path);</item>
     ///     <item>its <see cref="AppConfiguration.PerDeploymentPartyKeys"/> and the <c>[assembly: ConfigurationPerDeployment( "Remote:Address" )]</c>
     ///     of the assemblies of the contributors (the path of each anchor of the kind and of its fallbacks, then the path of
     ///     the property).</item>
@@ -42,11 +43,13 @@ public sealed partial class AppContextConfiguration
                 if( !keys.Any( e => e.Pattern == k ) ) keys.Add( (k, $"the size of the fleet {app}") );
             }
         }
+        bool success = true;
         foreach( var (kind, path) in app.PerDeploymentPartyKeys )
         {
-            AddAnchorKeys( app, keys, kind, path, $"the key '{path}' of the parties '{kind}' of {app}" );
+            var source = $"the key '{path}' of the anchors '{kind}' of {app}";
+            if( app.CheckAnchorKind( monitor, kind, source ) ) AddAnchorKeys( app, keys, kind, path, source );
+            else success = false;
         }
-        bool success = true;
         foreach( var assembly in contributors.Select( c => c.GetType().Assembly ).Distinct() )
         {
             foreach( var a in assembly.GetCustomAttributes<ConfigurationPerDeploymentAttribute>() )
@@ -55,7 +58,12 @@ public sealed partial class AppContextConfiguration
                 var parts = a.Path?.Split( ':', 2 );
                 if( parts == null || parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 )
                 {
-                    monitor.Error( $"Invalid {source}: its path is the kind of the parties, then the path in the party (\"Remote:Address\")." );
+                    monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the anchor (\"Remote:Address\")." );
+                    success = false;
+                    continue;
+                }
+                if( !app.CheckAnchorKind( monitor, parts[0], source ) )
+                {
                     success = false;
                     continue;
                 }
@@ -64,11 +72,16 @@ public sealed partial class AppContextConfiguration
         }
         foreach( var p in packageKeys )
         {
-            var source = $"[ConfigurationPerDeployment( \"{p.Path}\" )] of '{p.TypeName}'";
+            var source = $"the value per deployment '{p.Path}' of '{p.TypeName}'";
             var parts = p.Path?.Split( ':', 2 );
-            if( parts == null || parts.Length != 2 || parts[0].Length == 0 )
+            if( parts == null || parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 )
             {
-                monitor.Error( $"Invalid {source}: its path is the kind of the parties, then the path in the section of the type (\"Party:Urls\")." );
+                monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the section of the type (\"Party:Urls\")." );
+                success = false;
+                continue;
+            }
+            if( !app.CheckAnchorKind( monitor, parts[0], source ) )
+            {
                 success = false;
                 continue;
             }
@@ -97,13 +110,15 @@ public sealed partial class AppContextConfiguration
 }
 
 /// <summary>
-/// A declaration of values per deployment by a configurable type of an App (a <c>[ConfigurationPerDeployment]</c>):
-/// the builder gives them to <see cref="AppContextConfiguration.CollectPerDeploymentKeys"/>.
+/// A declaration of values per deployment by a configurable type of an App whose sections are in anchors: a
+/// <c>[ConfigurationPerDeployment( "Party:Urls" )]</c> on the type, or a <c>[ConfigurationPerDeployment]</c> property
+/// of its model (see <see cref="IAppBuilderContributor.ResolveModel"/>). The builder gives them to
+/// <see cref="AppContextConfiguration.CollectPerDeploymentKeys"/>.
 /// </summary>
 /// <param name="TypeName">The name of the type that declares it (for the messages).</param>
 /// <param name="Sections">
 /// The paths of the sections of the type relative to an anchor: its configurable name for a feature, the section in
 /// each of its owners for an option (see <see cref="IAppBuilderContributor.ResolveSections"/>).
 /// </param>
-/// <param name="Path">The path of the attribute: the kind of the parties, then the path in the section of the type.</param>
+/// <param name="Path">The kind of the anchors, then the path in the section of the type (patterns allowed).</param>
 public sealed record PackageConfigurationPerDeployment( string TypeName, IReadOnlyList<string> Sections, string Path );

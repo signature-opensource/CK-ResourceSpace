@@ -214,8 +214,8 @@ per owner, an island: [`ConfigurableOptions`](Builder/ConfigurableOptions.cs) is
 
 - `ConfigurableOptions.TryCollect` finds the options of a level in a type set: the concrete classes that implement
   `IConfigurableOption<TOwner>` once, with an owner assignable to one of the level's owner kinds, decorated with exactly
-  one `IConfigurableOptionAttribute` (whose `OwnerKind` accepts the owner) and that have one public constructor (at most
-  one plain `IConfiguration` parameter: its configuration).
+  one `IConfigurableOptionAttribute` (whose `OwnerKind` accepts the owner) and that have one public constructor without
+  `IConfiguration` parameter (an option takes its configuration model or nothing, never a raw section).
 - `ConfigurableOptions.TryOrder` orders the options of one owner: they are the allowed types of the island, its
   compatibility rule is "an option of an owner assignable from this owner" (a relation to the option of another owner is
   ignored). The names are unique among the options of an owner. A non optional relation also means "only with it": the

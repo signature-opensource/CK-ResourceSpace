@@ -241,22 +241,28 @@ public class ConfigurationSecretTests
         var back = app.Apps.Single();
         DeclareParty( back );
         back.AddSecretKey( "Demo:Password" );
-        var declared = new PackageConfigurationSecret( "AuthCenterOidcFeatureDriver", ["Oidc"], new ConfigurationSecretAttribute( "Party:*:ClientSecret" ) );
+        var declared = new PackageConfigurationSecret( "AuthCenterOidcFeatureDriver", ["Oidc"], "Party:*:ClientSecret" );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeTrue();
             texts.Count( t => t.Contains( "is a secret" ) ).ShouldBe( 2 );
             texts.ShouldContain( t => t.Contains( "Demo:Password\" is a secret (the secret key 'Demo:Password')" ) );
-            texts.ShouldContain( t => t.Contains( "Defaults:Oidc:Duende:ClientSecret\" is a secret ([ConfigurationSecret( \"Party:*:ClientSecret\" )]" ) );
+            texts.ShouldContain( t => t.Contains( "Defaults:Oidc:Duende:ClientSecret\" is a secret (the secret 'Party:*:ClientSecret' of 'AuthCenterOidcFeatureDriver')" ) );
         }
     }
 
     [Test]
-    public void a_declaration_without_the_kind_of_the_parties_is_an_error()
+    public void a_declaration_without_a_known_kind_of_anchors_is_an_error()
     {
         var app = Load( """{ "App": { "FullName": "Sample/$Back" } }""" );
-        var declared = new PackageConfigurationSecret( "X", ["Oidc"], new ConfigurationSecretAttribute( "ClientSecret" ) );
+        var declared = new PackageConfigurationSecret( "X", ["Oidc"], "ClientSecret" );
         app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeFalse();
+        // A kind that no contributor declares.
+        declared = new PackageConfigurationSecret( "X", ["Oidc"], "Party:ClientSecret" );
+        app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeFalse();
+        // Declared, even without an anchor of this kind: it applies to nothing.
+        app.Apps.Single().DeclareAnchorKinds( ["Party"] );
+        app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeTrue();
     }
 
     [Test]
