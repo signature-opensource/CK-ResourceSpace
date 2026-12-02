@@ -192,9 +192,11 @@ Deployment/
   - by the configuration: `"$PER_DEPLOYMENT": [ "Demo", "Links:[*]:Link:KeyManagement:AutoTrustKey" ]` on any object of the
     central configuration or of an overlay (the patterns are relative to the object; the markers are removed when the
     file is read, they are never projected);
-  - by the code: `[ConfigurationPerDeployment( "Party:Urls" )]` on a configurable type (built like a `[ConfigurationLock]`
+  - by the code: a `[ConfigurationPerDeployment]` property of a configuration model (wherever the model is read: in
+    the anchors of its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`);
+    `[ConfigurationPerDeployment( "Party:Urls" )]` on a configurable type (built like a `[ConfigurationLock]`
     path); `[assembly: ConfigurationPerDeployment( "Remote:Address" )]` on the assembly of a contributor for a property
-    of the parties of a kind (in each anchor of the kind and its fallbacks; `AppConfiguration.AddPerDeploymentPartyKey`
+    of the anchors of a kind (in each anchor of the kind and its fallbacks; `AppConfiguration.AddPerDeploymentPartyKey`
     when only the code knows it); `AppConfiguration.AddPerDeploymentKey( path )` for a reader of an App; the
     `PerDeployment` of an `[assembly: CentralConfigurationKey]` (or `CentralProjectionContext.AddPerDeploymentKey`) for a
     contributor's central keys;
@@ -260,6 +262,11 @@ contributors) are `Init`. The configuration can only lower it:
 - **The anchors** (`AppConfiguration.DeclareAnchor`): a section of a kind ("Party", "Remote", "OpenedRemoteTemplate"...)
   whose values may come from fallbacks (the "Defaults" above a party). A `"$LOCK"` in an anchor, or in one of its
   fallbacks, locks the value of each anchor at its own path: its own value, otherwise the one of its first fallback.
+- **The kinds of anchors are declared:** a contributor declares all the kinds it knows (`IAppBuilderContributor.AnchorKinds`,
+  declared in every App by the Builder: `AppConfiguration.DeclareAnchorKinds`), even the ones that an App has no anchor
+  of; the kinds of the declared anchors are known too (`AppConfiguration.AnchorKinds`). A restriction by kind (a lock,
+  a value per deployment, a secret of a model) that names an unknown kind is an error: it would apply to nothing,
+  silently (a typo).
 - **The restrictions of the packages:** `[ConfigurationLock( "OpenedRemoteTemplate:AutoTrustKey", ConfigurationLevel.Compile, Value = "Never" )]`
   on a configurable type: the first segment is a kind of anchor, the rest is relative to the type's section. The section
   of a type is its configurable name (a feature in a party) unless a contributor resolves it
@@ -301,9 +308,10 @@ A secret is never written in a configuration file: its place holds a **handle**,
   engine) has no placeholder.
 - **The value** is the configuration key `Secrets:<Name>` of the host: see CK.AppHost. In development, the solution's
   `#Dev/Secrets.json` holds them (its root is the content of the `Secrets` section: `{ "Google": { "ClientSecret": "..." } }`).
-- **The code declares what is a secret:** `[ConfigurationSecret( "Party:Oidc:Schemes:*:ClientSecret" )]` on a configurable type
-  (built like a `[ConfigurationLock]` path: a kind of anchor, then a path relative to the type's section, with
-  patterns), `AppConfiguration.AddSecretKey( path )` for a reader that reads its keys by hand. A plain value where a
+- **The code declares what is a secret:** a `ConfigurationSecretValue` property of a configuration model (the type
+  says it, wherever the model is read: the sections of the configurable real objects and singletons, the anchors of
+  its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`),
+  `AppConfiguration.AddSecretKey( path )` for a reader that reads its keys by hand. A plain value where a
   secret is declared is reported: the development configuration accepts it (a known test secret, an Integrated Security
   connection string).
 - **An engine that needs the value at build time** (the setup of a development database) reads the whole model of a
@@ -345,6 +353,10 @@ Then it receives an `AppBuilderContext`:
   - `AppConfiguration.ProjectInSection( key, sectionName )` moves a key in a section of the projection.
   - `AppConfiguration.DeclareInitSection( path )` declares a section read at start: a `"$LOCK"` can restrict it.
   - `AppConfiguration.DeclareAnchor( path, kinds, fallbacks )` declares an anchor (see above).
+- `IAppBuilderContributor.AnchorKinds` are all the kinds of the anchors that the contributor declares (see above).
+- `IAppBuilderContributor.ResolveSections( type, appTypes )` gives the sections of a configurable type in an anchor,
+  `IAppBuilderContributor.ResolveModel( type )` its configuration model and the kind of its anchors: the Builder
+  declares the secrets and the values per deployment of the model there.
 - `IAppBuilderContributor.OnContributed( monitor, context )` is called once all of them have contributed: a
   contributor can check what the others did.
 
