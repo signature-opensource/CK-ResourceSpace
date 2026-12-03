@@ -78,11 +78,11 @@ public sealed partial class AppContextConfiguration
             var parts = p.Path?.Split( ':', 2 );
             if( parts == null || parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 )
             {
-                monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the section of the type (\"Party:Schemes:*:ClientSecret\")." );
+                monitor.Error( $"Invalid {source}: its path is the section kind, then the path in the section of the type (\"Party:Schemes:*:ClientSecret\")." );
                 success = false;
                 continue;
             }
-            if( !app.CheckAnchorKind( monitor, parts[0], source ) )
+            if( !app.CheckSectionKind( monitor, parts[0], source ) )
             {
                 success = false;
                 continue;
@@ -233,5 +233,5 @@ public sealed partial class AppContextConfiguration
 /// The paths of the sections of the type relative to an anchor: its configurable name for a feature, the section in
 /// each of its owners for an option (see <see cref="IAppBuilderContributor.ResolveSections"/>).
 /// </param>
-/// <param name="Path">The kind of the anchors, then the path of the secret in the section of the type (patterns allowed).</param>
+/// <param name="Path">The section kind, then the path of the secret in the section of the type (patterns allowed).</param>
 public sealed record PackageConfigurationSecret( string TypeName, IReadOnlyList<string> Sections, string Path );

@@ -9,7 +9,7 @@ public sealed partial class AppContextConfiguration
 {
     /// <summary>
     /// Applies the restrictions: the <c>"$LOCK"</c> of the "ckonf.json" and the ones declared by the packages
-    /// (<see cref="ConfigurationLockAttribute"/>: a kind of anchors that is not known, see <see cref="AppConfiguration.AnchorKinds"/>,
+    /// (<see cref="ConfigurationLockAttribute"/>: a section kind that is not known, see <see cref="AppConfiguration.SectionKinds"/>,
     /// is an error). Called once the contributors have contributed (they declared the
     /// anchors, the sections read at start and the compile keys), before <see cref="WriteProjections(IActivityMonitor)"/>.
     /// The values restricted to <see cref="ConfigurationLevel.Compile"/> are burnt: they go to the
@@ -157,11 +157,11 @@ public sealed partial class AppContextConfiguration
             var parts = p.Attribute.Path?.Split( ':', 2 );
             if( parts == null || parts.Length != 2 || parts[0].Length == 0 )
             {
-                _monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the section of the type (\"OpenedRemoteTemplate:AutoTrustKey\")." );
+                _monitor.Error( $"Invalid {source}: its path is the section kind, then the path in the section of the type (\"OpenedRemoteTemplate:AutoTrustKey\")." );
                 _success = false;
                 return;
             }
-            if( !_app.CheckAnchorKind( _monitor, parts[0], source ) )
+            if( !_app.CheckSectionKind( _monitor, parts[0], source ) )
             {
                 _success = false;
                 return;

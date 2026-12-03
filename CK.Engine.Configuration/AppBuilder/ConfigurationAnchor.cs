@@ -6,7 +6,7 @@ using System.Linq;
 namespace CK.Setup;
 
 /// <summary>
-/// A section of an App declared by a contributor (see <see cref="AppConfiguration.DeclareAnchor"/>): a party for the
+/// A section of an App declared by a contributor (see <see cref="AppConfiguration.DeclareSectionKinds"/>): a party for the
 /// AppIdentity contributor, of one or more kinds ("Party", "Remote", "OpenedRemoteTemplate"...), whose values may come
 /// from fallback sections (the "Defaults" above it).
 /// </summary>

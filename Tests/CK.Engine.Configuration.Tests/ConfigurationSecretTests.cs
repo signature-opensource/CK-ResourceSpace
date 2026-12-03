@@ -31,7 +31,7 @@ public class ConfigurationSecretTests
     static void DeclareParty( AppConfiguration a )
     {
         a.DeclareInitSection( "AppIdentity" );
-        a.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        a.DeclareSectionKinds( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
     }
 
     static BuildSecrets Secrets( params (string Name, string Value)[] secrets )
@@ -265,7 +265,7 @@ public class ConfigurationSecretTests
         declared = new PackageConfigurationSecret( "X", ["Oidc"], "Party:ClientSecret" );
         app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeFalse();
         // Declared, even without an anchor of this kind: it applies to nothing.
-        app.Apps.Single().DeclareAnchorKinds( ["Party"] );
+        app.Apps.Single().DeclareKnownSectionKinds( ["Party"] );
         app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeTrue();
     }
 

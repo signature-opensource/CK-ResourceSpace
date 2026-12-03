@@ -47,7 +47,7 @@ public sealed partial class AppContextConfiguration
         foreach( var (kind, path) in app.PerDeploymentPartyKeys )
         {
             var source = $"the key '{path}' of the anchors '{kind}' of {app}";
-            if( app.CheckAnchorKind( monitor, kind, source ) ) AddAnchorKeys( app, keys, kind, path, source );
+            if( app.CheckSectionKind( monitor, kind, source ) ) AddAnchorKeys( app, keys, kind, path, source );
             else success = false;
         }
         foreach( var assembly in contributors.Select( c => c.GetType().Assembly ).Distinct() )
@@ -58,11 +58,11 @@ public sealed partial class AppContextConfiguration
                 var parts = a.Path?.Split( ':', 2 );
                 if( parts == null || parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 )
                 {
-                    monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the anchor (\"Remote:Address\")." );
+                    monitor.Error( $"Invalid {source}: its path is the section kind, then the path in the anchor (\"Remote:Address\")." );
                     success = false;
                     continue;
                 }
-                if( !app.CheckAnchorKind( monitor, parts[0], source ) )
+                if( !app.CheckSectionKind( monitor, parts[0], source ) )
                 {
                     success = false;
                     continue;
@@ -76,11 +76,11 @@ public sealed partial class AppContextConfiguration
             var parts = p.Path?.Split( ':', 2 );
             if( parts == null || parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0 )
             {
-                monitor.Error( $"Invalid {source}: its path is the kind of the anchors, then the path in the section of the type (\"Party:Urls\")." );
+                monitor.Error( $"Invalid {source}: its path is the section kind, then the path in the section of the type (\"Party:Urls\")." );
                 success = false;
                 continue;
             }
-            if( !app.CheckAnchorKind( monitor, parts[0], source ) )
+            if( !app.CheckSectionKind( monitor, parts[0], source ) )
             {
                 success = false;
                 continue;
@@ -120,5 +120,5 @@ public sealed partial class AppContextConfiguration
 /// The paths of the sections of the type relative to an anchor: its configurable name for a feature, the section in
 /// each of its owners for an option (see <see cref="IAppBuilderContributor.ResolveSections"/>).
 /// </param>
-/// <param name="Path">The kind of the anchors, then the path in the section of the type (patterns allowed).</param>
+/// <param name="Path">The section kind, then the path in the section of the type (patterns allowed).</param>
 public sealed record PackageConfigurationPerDeployment( string TypeName, IReadOnlyList<string> Sections, string Path );

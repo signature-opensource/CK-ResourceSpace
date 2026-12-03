@@ -261,12 +261,12 @@ contributors) are `Init`. The configuration can only lower it:
   `CompiledValues` of the App's BinPath and the generated code gives it to the host after its other configuration
   sources (nothing outside the build can change it). A literal pattern that matches no value burns its absence. The
   `CompiledLocks` are the patterns of the host's configuration that the deployed configuration can't extend.
-- **The anchors** (`AppConfiguration.DeclareAnchor`): a section of a kind ("Party", "Remote", "OpenedRemoteTemplate"...)
+- **The anchors** (`AppConfiguration.DeclareSectionKinds`): a section of a kind ("Party", "Remote", "OpenedRemoteTemplate"...)
   whose values may come from fallbacks (the "Defaults" above a party). A `"$LOCK"` in an anchor, or in one of its
   fallbacks, locks the value of each anchor at its own path: its own value, otherwise the one of its first fallback.
-- **The kinds of anchors are declared:** a contributor declares all the kinds it knows (`IAppBuilderContributor.AnchorKinds`,
-  declared in every App by the Builder: `AppConfiguration.DeclareAnchorKinds`), even the ones that an App has no anchor
-  of; the kinds of the declared anchors are known too (`AppConfiguration.AnchorKinds`). A restriction by kind (a lock,
+- **The section kinds are declared:** a contributor declares all the kinds it knows (`IAppBuilderContributor.SectionKinds`,
+  declared in every App by the Builder: `AppConfiguration.DeclareKnownSectionKinds`), even the ones that an App has no anchor
+  of; the kinds of the declared anchors are known too (`AppConfiguration.SectionKinds`). A restriction by kind (a lock,
   a value per deployment, a secret of a model) that names an unknown kind is an error: it would apply to nothing,
   silently (a typo).
 - **The restrictions of the packages:** `[ConfigurationLock( "OpenedRemoteTemplate:AutoTrustKey", ConfigurationLevel.Compile, Value = "Never" )]`
@@ -353,8 +353,8 @@ Then it receives an `AppBuilderContext`:
   - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a party's, a client's:
     see `TypeSetConfiguration`): a subset of its types, computed at the start of the build.
   - `AppConfiguration.DeclareInitSection( path )` declares a section read at start: a `"$LOCK"` can restrict it.
-  - `AppConfiguration.DeclareAnchor( path, kinds, fallbacks )` declares an anchor (see above).
-- `IAppBuilderContributor.AnchorKinds` are all the kinds of the anchors that the contributor declares (see above).
+  - `AppConfiguration.DeclareSectionKinds( path, kinds, fallbacks )` declares an anchor (see above).
+- `IAppBuilderContributor.SectionKinds` are all the section kinds that the contributor declares (see above).
 - `IAppBuilderContributor.ResolveSections( type, appTypes )` gives the sections of a configurable type in an anchor,
   `IAppBuilderContributor.ResolveModel( type )` its configuration model and the kind of its anchors: the Builder
   declares the secrets and the values per deployment of the model there.

@@ -248,8 +248,8 @@ public class CentralDeploymentTests
     {
         var engine = new EngineConfiguration();
         var app = new AppConfiguration( "Front", "C:/Front.App", "C:/Front.Host", ImmutableConfigurationSection.CreateFromJson( "Apps", "Front", "{}" ), engine.FirstBinPath );
-        app.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
-        app.DeclareAnchor( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
+        app.DeclareSectionKinds( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        app.DeclareSectionKinds( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
         app.AddPerDeploymentKey( "AppIdentity:StoreRootPath" );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor,
                                                           app,
@@ -269,9 +269,9 @@ public class CentralDeploymentTests
     {
         var engine = new EngineConfiguration();
         var app = new AppConfiguration( "Front", "C:/Front.App", "C:/Front.Host", ImmutableConfigurationSection.CreateFromJson( "Apps", "Front", "{}" ), engine.FirstBinPath );
-        app.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
-        app.DeclareAnchor( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
-        app.DeclareAnchor( "AppIdentity:Remotes:Workers", ["Party", "Remote", "RemoteTemplate"] );
+        app.DeclareSectionKinds( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        app.DeclareSectionKinds( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
+        app.DeclareSectionKinds( "AppIdentity:Remotes:Workers", ["Party", "Remote", "RemoteTemplate"] );
         app.AddPerDeploymentPartyKey( "Remote", "Address" );
         app.AddPerDeploymentPartyKey( "remote", "address" );
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, app, [], [], out var keys ).ShouldBeTrue();

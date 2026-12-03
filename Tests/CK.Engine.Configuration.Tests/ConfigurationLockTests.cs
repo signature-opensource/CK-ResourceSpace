@@ -40,9 +40,9 @@ public class ConfigurationLockTests
     static void DeclareParty( AppConfiguration a )
     {
         a.DeclareInitSection( "AppIdentity" );
-        a.DeclareAnchor( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
-        a.DeclareAnchor( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
-        a.DeclareAnchor( "AppIdentity:Remotes:Workers", ["Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate"], ["AppIdentity:Defaults"] );
+        a.DeclareSectionKinds( "AppIdentity:Local", ["Party"], ["AppIdentity:Defaults"] );
+        a.DeclareSectionKinds( "AppIdentity:Remotes:Back", ["Party", "Remote"], ["AppIdentity:Defaults"] );
+        a.DeclareSectionKinds( "AppIdentity:Remotes:Workers", ["Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate"], ["AppIdentity:Defaults"] );
     }
 
     const string _party = """
@@ -143,7 +143,7 @@ public class ConfigurationLockTests
             """ );
         var a = invalid.Apps.Single();
         a.DeclareInitSection( "AppIdentity" );
-        a.DeclareAnchor( "AppIdentity:Remotes:Workers", ["Party", "OpenedRemoteTemplate"] );
+        a.DeclareSectionKinds( "AppIdentity:Remotes:Workers", ["Party", "OpenedRemoteTemplate"] );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             invalid.ApplyLocks( TestHelper.Monitor, _ => [restriction] ).ShouldBeFalse();
@@ -173,7 +173,7 @@ public class ConfigurationLockTests
             texts.ShouldContain( t => t.Contains( "'OpenRemoteTemplate'" ) && t.Contains( "no builder contributor declares" ) );
         }
         // A declared kind without anchor (an App without tenant) applies to nothing: no error.
-        front.DeclareAnchorKinds( ["TenantTemplate"] );
+        front.DeclareKnownSectionKinds( ["TenantTemplate"] );
         var tenant = new PackageConfigurationLock( "KeyManagementFeatureDriver",
                                                    ["KeyManagement"],
                                                    new ConfigurationLockAttribute( "TenantTemplate:AutoTrustKey", ConfigurationLevel.Compile ) );
@@ -194,7 +194,7 @@ public class ConfigurationLockTests
             """ );
         var front = app.Apps.Single();
         front.DeclareInitSection( "AppIdentity" );
-        front.DeclareAnchor( "AppIdentity:Local", ["Party"] );
+        front.DeclareSectionKinds( "AppIdentity:Local", ["Party"] );
         // An option of two owners: its restriction applies in the two sections.
         var restriction = new PackageConfigurationLock( "ForwardedHeadersOption",
                                                         ["HttpEndpoint:ForwardedHeaders", "Other:ForwardedHeaders"],
@@ -219,7 +219,7 @@ public class ConfigurationLockTests
             """ );
         var front = app.Apps.Single();
         front.DeclareInitSection( "AppIdentity" );
-        front.DeclareAnchor( "AppIdentity:Local", ["Party"] );
+        front.DeclareSectionKinds( "AppIdentity:Local", ["Party"] );
         app.ApplyLocks( TestHelper.Monitor ).ShouldBeTrue();
         front.BinPathConfiguration.CompiledValues.ShouldContainKeyAndValue( "AppIdentity:Local:HttpEndpoint:ForwardedHeaders", null );
         front.BinPathConfiguration.CompiledLocks.ShouldContain( "AppIdentity:Local:HttpEndpoint:ForwardedHeaders" );

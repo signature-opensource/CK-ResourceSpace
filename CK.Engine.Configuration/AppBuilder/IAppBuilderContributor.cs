@@ -49,13 +49,13 @@ public interface IAppBuilderContributor : IResourceGroup
     bool OnContributed( IActivityMonitor monitor, AppBuilderContext context ) => true;
 
     /// <summary>
-    /// Gets the kinds of the anchors that this contributor declares (<see cref="AppConfiguration.DeclareAnchor"/>), all
+    /// Gets the section kinds that this contributor declares (<see cref="AppConfiguration.DeclareSectionKinds"/>), all
     /// of them, even the ones that an App may not have: the builder declares them in every App
-    /// (<see cref="AppConfiguration.DeclareAnchorKinds"/>). A restriction by kind (<see cref="ConfigurationLockAttribute"/>,
+    /// (<see cref="AppConfiguration.DeclareKnownSectionKinds"/>). A restriction by kind (<see cref="ConfigurationLockAttribute"/>,
     /// <see cref="ConfigurationPerDeploymentAttribute"/>) that names a kind that no contributor declares is an error.
     /// Empty by default.
     /// </summary>
-    IEnumerable<string> AnchorKinds => [];
+    IEnumerable<string> SectionKinds => [];
 
     /// <summary>
     /// Resolves the configuration model of a configurable type whose sections are in the anchors of a kind (a feature in
@@ -66,7 +66,7 @@ public interface IAppBuilderContributor : IResourceGroup
     /// or the type has no model).
     /// </summary>
     /// <param name="configurableType">The configurable type.</param>
-    /// <returns>The model type and the kind of the anchors, or null.</returns>
+    /// <returns>The model type and the section kind, or null.</returns>
     (Type Model, string Kind)? ResolveModel( Type configurableType ) => null;
 
     /// <summary>
