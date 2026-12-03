@@ -68,7 +68,8 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
 - **The configurable real objects of the AppContext** (an `IConfigurableRealObject` that names its section with
   `[ConfigurableRealObject( "X" )]`: a real object that is its own configuration model) are the root keys of the
-  AppContext that are not structural (`AppContextConfiguration.StructuralKeys`: `"App"`, `"Apps"`, `"$schema"`): they
+  AppContext that are not structural (`AppContextConfiguration.StructuralKeys`: `"App"`, `"Apps"`, `"RootPath"`,
+  `"$schema"`): they
   model the external world that its Apps share (a database server). The Builder projects `"X"` at the root of each App
   whose type set holds the real object (`AppContextConfiguration.ProjectRealObjects`), with the keys of the most
   specialized type of that App only and with the `"$LOCK"` of the section: it is then a root key of the App (its
@@ -193,9 +194,10 @@ Deployment/
     central configuration or of an overlay (the patterns are relative to the object; the markers are removed when the
     file is read, they are never projected);
   - by the code: a `[ConfigurationPerDeployment]` property of a configuration model (wherever the model is read: in
-    the anchors of its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`);
-    `[ConfigurationPerDeployment( "Party:Urls" )]` on a configurable type (built like a `[ConfigurationLock]`
-    path); `[assembly: ConfigurationPerDeployment( "Remote:Address" )]` on the assembly of a contributor for a property
+    the anchors of its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`; the `Urls`
+    of HttpEndpoint, the `ListeningAddress` of Transport and the `Address` of a remote are such properties);
+    `[ConfigurationPerDeployment( "Kind:Path" )]` on a configurable type (built like a `[ConfigurationLock]`
+    path); `[assembly: ConfigurationPerDeployment( "Kind:Path" )]` on the assembly of a contributor for a property
     of the anchors of a kind (in each anchor of the kind and its fallbacks; `AppConfiguration.AddPerDeploymentPartyKey`
     when only the code knows it); `AppConfiguration.AddPerDeploymentKey( path )` for a reader of an App; the
     `PerDeployment` of an `[assembly: CentralConfigurationKey]` (or `CentralProjectionContext.AddPerDeploymentKey`) for a
@@ -286,7 +288,7 @@ The Builder applies them (`AppContextConfiguration.ApplyLocks`) once the contrib
 ## The secrets
 
 A secret is never written in a configuration file: its place holds a **handle**, the name of the secret
-(`ConfigurationSecret`, CK.ResourceSpace.Abstractions), that the host resolves when it starts:
+(`ConfigurationSecret`, CK.Abstractions), that the host resolves when it starts:
 
 ```jsonc
 "Oidc": { "Schemes": { "Google": { "ClientId": "...", "ClientSecret": { "$SECRET": "Google:ClientSecret" } } } }

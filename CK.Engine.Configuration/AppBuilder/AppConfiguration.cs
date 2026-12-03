@@ -234,8 +234,8 @@ public sealed class AppConfiguration
     public IReadOnlyCollection<string> PerDeploymentKeys => _perDeploymentKeys;
 
     /// <summary>
-    /// Declares that a property of the parties of a kind is "per deployment" (see <see cref="CentralDeployment"/>): the
-    /// "Address" of a remote is <c>AddPerDeploymentPartyKey( "Remote", "Address" )</c>. The property is directly in each
+    /// Declares that a property of the parties of a kind is "per deployment" (see <see cref="CentralDeployment"/>): for
+    /// instance <c>AddPerDeploymentPartyKey( "Remote", "Address" )</c>. The property is directly in each
     /// anchor of the kind (and in its fallbacks), not in the section of a feature (this is what
     /// <c>[ConfigurationPerDeployment]</c> declares). The kind must be known (see <see cref="SectionKinds"/>).
     /// </summary>
