@@ -288,8 +288,9 @@ public sealed class CentralConfiguration
                 continue;
             }
             // The configuration keys can't contain ':' (a separator): the section is found by position.
+            // A missing section is created below its parent (its lookup parent: the "Defaults" above stay reachable).
             var cSection = contextsSection.GetChildren().FirstOrDefault( c => c.Key.Equals( key, StringComparison.OrdinalIgnoreCase ) )
-                           ?? new ImmutableConfigurationSection( new MutableConfigurationSection( $"{contextsSection.Path}:{key}" ) );
+                           ?? contextsSection.GetSection( key );
             string rootPath = "";
             var r = oContext[RootPathKey];
             if( r != null )

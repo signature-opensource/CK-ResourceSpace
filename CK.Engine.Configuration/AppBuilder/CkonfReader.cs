@@ -204,9 +204,8 @@ static class CkonfReader
         }
     }
 
-    // An empty object may have no section: an empty one is created.
-    static ImmutableConfigurationSection GetSection( ImmutableConfigurationSection parent, string path )
-        => parent.TryGetSection( path ) ?? new ImmutableConfigurationSection( new MutableConfigurationSection( $"{parent.Path}:{path}" ) );
+    // An empty object may have no section: an empty one is created below its parent (its lookup parent).
+    static ImmutableConfigurationSection GetSection( ImmutableConfigurationSection parent, string path ) => parent.GetSection( path );
 
     static bool CheckDuplicateKeys( IActivityMonitor monitor, NormalizedPath file, JsonElement e, string path )
     {
