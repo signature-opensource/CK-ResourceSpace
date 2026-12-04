@@ -34,9 +34,31 @@ public sealed partial class BinPathConfiguration
 
         _assemblies = new HashSet<string>( EngineConfiguration.StringsFromXml( e, EngineConfiguration.xAssemblies, EngineConfiguration.xAssembly ) );
         _discoverAssembliesFromPath = (bool?)e.Attribute( EngineConfiguration.xDiscoverAssembliesFromPath ) ?? false;
-        _excludedTypes = new HashSet<Type>( EngineConfiguration.TypesFromXml( e, EngineConfiguration.xExcludedTypes, EngineConfiguration.xType ) );
-
-        _types = new TypeConfigurationSet( e.Elements( EngineConfiguration.xTypes ) );
+        // A "*, Assembly" entry of the types or of the excluded types is a package.
+        _excludedTypes = new HashSet<Type>();
+        _excludedPackages = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        foreach( var n in EngineConfiguration.StringsFromXml( e, EngineConfiguration.xExcludedTypes, EngineConfiguration.xType ) )
+        {
+            if( ReadPackage( n, EngineConfiguration.xExcludedTypes ) is string p ) _excludedPackages.Add( p );
+            else _excludedTypes.Add( SimpleTypeFinder.WeakResolver( n, true )! );
+        }
+        _packages = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        _types = new TypeConfigurationSet();
+        foreach( var t in e.Elements( EngineConfiguration.xTypes ).Elements( EngineConfiguration.xType ) )
+        {
+            if( ReadPackage( (string?)t.Attribute( EngineConfiguration.xName ) ?? t.Value, EngineConfiguration.xTypes ) is string p )
+            {
+                if( t.Attribute( EngineConfiguration.xKind ) != null )
+                {
+                    Throw.InvalidDataException( $"BinPath '{_name}': the package '*, {p}' can't have a {EngineConfiguration.xKind}: a kind is the setting of a single type." );
+                }
+                _packages.Add( p );
+            }
+            else
+            {
+                _types.Add( new TypeConfiguration( t ) );
+            }
+        }
         _typeSets = new Dictionary<string, TypeSetConfiguration>( StringComparer.OrdinalIgnoreCase );
         foreach( var s in e.Elements( EngineConfiguration.xTypeSets ).Elements( EngineConfiguration.xTypeSet ) )
         {
@@ -106,11 +128,27 @@ public sealed partial class BinPathConfiguration
                                     ? null
                                     : new XElement( EngineConfiguration.xGenerateSourceFiles, false ),
                                 EngineConfiguration.ToXml( EngineConfiguration.xAssemblies, EngineConfiguration.xAssembly, Assemblies ),
-                                EngineConfiguration.ToXml( EngineConfiguration.xExcludedTypes, EngineConfiguration.xType, ExcludedTypes ),
-                                _types.ToXml( EngineConfiguration.xTypes ),
+                                PackagesToXml( EngineConfiguration.ToXml( EngineConfiguration.xExcludedTypes, EngineConfiguration.xType, ExcludedTypes ), _excludedPackages ),
+                                PackagesToXml( _types.ToXml( EngineConfiguration.xTypes ), _packages ),
                                 _typeSets.Count > 0
                                     ? new XElement( EngineConfiguration.xTypeSets, _typeSets.Values.Select( s => s.ToXml() ) )
                                     : null,
                                 _aspects.Values.Select( a => a.ToXml() ) );
+
+        static XElement PackagesToXml( XElement list, HashSet<string> packages )
+        {
+            list.Add( packages.Order( StringComparer.OrdinalIgnoreCase ).Select( p => new XElement( EngineConfiguration.xType, $"*, {p}" ) ) );
+            return list;
+        }
+    }
+
+    // Returns the assembly name of a "*, Assembly" entry, null for a type name; throws on another pattern.
+    string? ReadPackage( string entry, XName list )
+    {
+        if( !TypeNamePattern.TryGetPackageName( entry, out var package, out var error ) )
+        {
+            Throw.InvalidDataException( $"BinPath '{_name}' {list}: {error}" );
+        }
+        return package;
     }
 }

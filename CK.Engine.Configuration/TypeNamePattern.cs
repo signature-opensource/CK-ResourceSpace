@@ -140,4 +140,39 @@ public sealed class TypeNamePattern
     /// </summary>
     /// <returns>The pattern.</returns>
     public override string ToString() => _pattern;
+
+    /// <summary>
+    /// Gets whether this pattern is a package: <c>"*, Assembly"</c>, all the types of an assembly named exactly (a package
+    /// is the set of the types of its assembly as the type cache computes them).
+    /// </summary>
+    public bool IsPackage => _isTypePrefix && _typePrefix.Length == 0 && !_isAssemblyPrefix;
+
+    /// <summary>
+    /// Gets the name of the assembly of a package (see <see cref="IsPackage"/>), null when this pattern is not a package.
+    /// </summary>
+    public string? PackageName => IsPackage ? _assemblyPrefix : null;
+
+    /// <summary>
+    /// Gets the name of the assembly of a package entry (<c>"*, Assembly"</c>, see <see cref="IsPackage"/>) of a list of
+    /// types (the <c>"Types"</c> or the <c>"ExcludedTypes"</c> of an App): null when the entry is a type name (it has no
+    /// <c>*</c>). Any other pattern is an error: an App selects packages or single types.
+    /// </summary>
+    /// <param name="entry">The entry of the list.</param>
+    /// <param name="packageName">The name of the assembly of the package, null when the entry is a type name.</param>
+    /// <param name="error">The error when the entry is a pattern that is not a package.</param>
+    /// <returns>True when the entry is a package or a type name, false on error.</returns>
+    public static bool TryGetPackageName( string entry, out string? packageName, [NotNullWhen( false )] out string? error )
+    {
+        packageName = null;
+        error = null;
+        if( !IsPattern( entry ) ) return true;
+        if( !TryParse( entry, out var pattern, out error ) ) return false;
+        if( !pattern.IsPackage )
+        {
+            error = $"Invalid entry '{entry}': a pattern selects a package only, \"*, Assembly\" (all the types of an assembly).";
+            return false;
+        }
+        packageName = pattern.PackageName;
+        return true;
+    }
 }

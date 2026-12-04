@@ -403,4 +403,29 @@ public class AppContextConfigurationTests
             texts.ShouldContain( t => t.Contains( "defines BinPaths" ) );
         }
     }
+
+    [Test]
+    public void an_App_that_selects_packages_keeps_its_own_assembly()
+    {
+        var builder = CreateSolution( """
+            {
+              "Apps": [
+                { "Name": "$Back1", "Types": [ "*, CK.IO.Actor", "CK.Core.IActivityMonitor, CK.ActivityMonitor" ], "ExcludedTypes": [ "*, CK.DB.Zone" ] },
+                { "Name": "$Back2" }
+              ]
+            }
+            """, "Back1", "Back2" );
+        var root = builder.RemoveLastPart();
+        File.WriteAllText( root.AppendPart( "Back1.App" ).AppendPart( "Back1.App.csproj" ),
+                           "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><AssemblyName>Sample.Back1</AssemblyName></PropertyGroup></Project>" );
+        Load( builder, out var engine ).ShouldNotBeNull();
+        engine.ShouldNotBeNull();
+        var back1 = engine.FindBinPath( "Back1" ).ShouldNotBeNull();
+        // The assembly of the App project is a package of the App.
+        back1.Packages.Order().ShouldBe( ["CK.IO.Actor", "Sample.Back1"] );
+        back1.ExcludedPackages.ShouldBe( ["CK.DB.Zone"] );
+        back1.Types.Select( t => t.Type ).ShouldBe( [typeof( IActivityMonitor )] );
+        // No package: the playground, the App project doesn't matter (Back2.App has no project file).
+        engine.FindBinPath( "Back2" ).ShouldNotBeNull().Packages.ShouldBeEmpty();
+    }
 }

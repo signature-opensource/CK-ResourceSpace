@@ -284,7 +284,7 @@ public sealed partial class AppContextConfiguration
             }
             // The BinPath is named after the ".App" project ("Auth3.Jobs"): an App's name has a '$'.
             var binPathName = GetBinPathName( name, a["AppProject"] );
-            var x = CreateBinPathXml( monitor, binPathName, a, appProject.Combine( msBuildOutputPath ), hostProject );
+            var x = CreateBinPathXml( monitor, binPathName, a, appProject, appProject.Combine( msBuildOutputPath ), hostProject );
             if( x == null )
             {
                 success = false;
@@ -386,7 +386,12 @@ public sealed partial class AppContextConfiguration
     }
 
     // The engine's BinPath: the same XML as a "CKSetup.xml" BinPath, so that the engine receives what it always received.
-    static XElement? CreateBinPathXml( IActivityMonitor monitor, string name, ImmutableConfigurationSection a, NormalizedPath binFolder, NormalizedPath hostProject )
+    static XElement? CreateBinPathXml( IActivityMonitor monitor,
+                                       string name,
+                                       ImmutableConfigurationSection a,
+                                       NormalizedPath appProject,
+                                       NormalizedPath binFolder,
+                                       NormalizedPath hostProject )
     {
         var x = new XElement( EngineConfiguration.xBinPath,
                               new XAttribute( EngineConfiguration.xName, name ),
@@ -415,9 +420,39 @@ public sealed partial class AppContextConfiguration
                 var kind = t.Value == null ? t["Kind"] : null;
                 xTypes.Add( new XElement( EngineConfiguration.xType, kind != null ? new XAttribute( EngineConfiguration.xKind, kind ) : null, typeName ) );
             }
+            // An App that selects packages keeps its own types: the assembly of its App project is a package of it.
+            var packages = xTypes.Elements().Select( t => TypeNamePattern.TryGetPackageName( t.Value, out var p, out _ ) ? p : null )
+                                            .Where( p => p != null )
+                                            .ToHashSet( StringComparer.OrdinalIgnoreCase );
+            if( packages.Count > 0 )
+            {
+                var own = GetProjectAssemblyName( monitor, appProject );
+                if( own == null ) return null;
+                if( !packages.Contains( own ) ) xTypes.Add( new XElement( EngineConfiguration.xType, $"*, {own}" ) );
+            }
             x.Add( xTypes );
         }
         return x;
+    }
+
+    // The name of the assembly of a project: its <AssemblyName> or the name of its project file. The project file of a
+    // folder is the one named after it, or its only one.
+    static string? GetProjectAssemblyName( IActivityMonitor monitor, NormalizedPath projectFolder )
+    {
+        var named = projectFolder.AppendPart( projectFolder.LastPart + ".csproj" );
+        string? file = File.Exists( named ) ? named : null;
+        if( file == null )
+        {
+            var all = Directory.GetFiles( projectFolder, "*.csproj" );
+            if( all.Length != 1 )
+            {
+                monitor.Error( $"Unable to find the project file of '{projectFolder}': expected '{named.LastPart}' or a single project file (found {all.Length})." );
+                return null;
+            }
+            file = all[0];
+        }
+        var assemblyName = XDocument.Load( file ).Root?.Elements( "PropertyGroup" ).Elements( "AssemblyName" ).Select( e => e.Value.Trim() ).LastOrDefault( v => v.Length > 0 );
+        return assemblyName ?? Path.GetFileNameWithoutExtension( file );
     }
 
     static List<string> ReadList( ImmutableConfigurationSection c, string key )
