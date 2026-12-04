@@ -144,14 +144,18 @@ public class ConfigurationSecretTests
 
         BuildSecrets.TryLoad( TestHelper.Monitor, app, deployment, v => v == BuildSecrets.DirectoryVariable ? folder.Path : null, out var secrets ).ShouldBeTrue();
         bool success = true;
-        secrets.TryResolve( TestHelper.Monitor, "X", "back:key", false, out var value, ref success ).ShouldBeTrue();
+        secrets.TryResolve( TestHelper.Monitor, "X", "back:key", false, null, out var value, ref success ).ShouldBeTrue();
         value.ShouldBe( "k3y" );
+        // A deployment never uses a development default.
+        secrets.TryResolve( TestHelper.Monitor, "X", "Back:Other", false, "dev", out _, ref success ).ShouldBeFalse();
+        success.ShouldBeFalse();
+        success = true;
 
         // Without the folder, a secret to burn is an error.
         BuildSecrets.TryLoad( TestHelper.Monitor, app, deployment, _ => null, out secrets ).ShouldBeTrue();
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            secrets.TryResolve( TestHelper.Monitor, "X", "Back:Key", false, out _, ref success ).ShouldBeFalse();
+            secrets.TryResolve( TestHelper.Monitor, "X", "Back:Key", false, null, out _, ref success ).ShouldBeFalse();
             success.ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "the build of the deployment '#Production' has no folder of secrets (the CK_SECRETS_DIRECTORY environment variable names it)" ) );
         }
@@ -213,6 +217,9 @@ public class ConfigurationSecretTests
     [TestCase( """{ "$SECRET": "Back:{Name}:Key" }""", "has a placeholder: only the handles of a fleet App" )]
     [TestCase( """{ "$SECRET?": "Bad Name" }""", "Invalid secret name" )]
     [TestCase( """{ "$SECRET?": "A", "Other": 3 }""", "\"$SECRET?\" must be its only key" )]
+    [TestCase( """{ "$SECRET": "A", "$DEV_DEFAULT": "d", "Other": 3 }""", "must be its only key (with its optional \"$DEV_DEFAULT\")" )]
+    [TestCase( """{ "$DEV_DEFAULT": "d" }""", "Local:Secret\" must be a handle ({ \"$SECRET\": \"<Name>\", \"$DEV_DEFAULT\": \"<value>\" })" )]
+    [TestCase( """{ "$SECRET": "A", "$DEV_DEFAULT": { "X": "d" } }""", "is the development default of a secret handle: it is a value, not a section" )]
     public void an_invalid_handle_is_an_error( string handle, string message )
     {
         var app = Load( $$"""
@@ -225,6 +232,66 @@ public class ConfigurationSecretTests
             app.CheckSecrets( TestHelper.Monitor ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( message ) );
         }
+    }
+
+    [Test]
+    public void a_development_default_is_used_by_the_development_build_only_and_never_projected_for_a_deployment()
+    {
+        const string ckonf = """
+            {
+              "App": {
+                "AppIdentity": {
+                  "FullName": "Sample/$Back",
+                  "Local": { "Oidc": { "Duende": { "ClientSecret": { "$SECRET": "Duende:ClientSecret", "$DEV_DEFAULT": "secret" } },
+                                       "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret", "$DEV_DEFAULT": "g00gle-test" } } },
+                             "Ticket": { "$SECRET?": "Enlist:Back", "$DEV_DEFAULT": "t" } }
+                },
+                "$LOCK": { "AppIdentity:Local:Oidc:Google:ClientSecret": "Compile" }
+              }
+            }
+            """;
+        var app = Load( ckonf );
+        var back = app.Apps.Single();
+        DeclareParty( back );
+        var declared = new PackageConfigurationSecret( "AuthCenterOidcFeatureDriver", ["Oidc"], "Party:*:ClientSecret" );
+        // A handle with its development default is valid and is not a plain value (nothing reported).
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeTrue();
+            texts.ShouldNotContain( t => t.Contains( "is a secret" ) );
+        }
+        // The development build: no "#Dev/Secrets.json" (the secret is missing), the development default is burnt with an info.
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            app.ApplyLocks( TestHelper.Monitor, secrets: Secrets() ).ShouldBeTrue();
+            texts.ShouldContain( t => t.Contains( "\"AppIdentity:Local:Oidc:Google:ClientSecret\" is a secret of the Compile level: the secret 'Google:ClientSecret' is missing from \"#Dev/Secrets.json\", its development default is burnt in the binary." ) );
+        }
+        back.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1, "The development default is not a value of its own." );
+        back.BinPathConfiguration.CompiledValues["AppIdentity:Local:Oidc:Google:ClientSecret"].ShouldBe( "g00gle-test" );
+        // The development host reads the development defaults from its "appsettings.json" (not the burnt one).
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        var text = File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) );
+        text.ShouldContain( "\"$DEV_DEFAULT\": \"secret\"" );
+        text.ShouldContain( "\"$DEV_DEFAULT\": \"t\"" );
+        text.ShouldNotContain( "g00gle-test" );
+        // A secret of "#Dev/Secrets.json" wins.
+        var given = Load( ckonf );
+        DeclareParty( given.Apps.Single() );
+        given.ApplyLocks( TestHelper.Monitor, secrets: Secrets( ("Google:ClientSecret", "real") ) ).ShouldBeTrue();
+        given.Apps.Single().BinPathConfiguration.CompiledValues["AppIdentity:Local:Oidc:Google:ClientSecret"].ShouldBe( "real" );
+        // The build of a deployment: the development defaults are never used, nor projected.
+        var deployed = Load( ckonf );
+        var deployedBack = deployed.Apps.Single();
+        DeclareParty( deployedBack );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            deployed.ApplyLocks( TestHelper.Monitor, secrets: new BuildSecrets( null, "no folder of secrets" ) ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "its value is burnt in the binary, but no folder of secrets" ) );
+        }
+        deployed.WriteProjections( TestHelper.Monitor, isDeployment: true ).ShouldBeTrue();
+        text = File.ReadAllText( deployedBack.HostProjectPath.AppendPart( "appsettings.json" ) );
+        text.ShouldContain( "\"$SECRET\": \"Duende:ClientSecret\"" );
+        text.ShouldNotContain( "$DEV_DEFAULT" );
     }
 
     [Test]

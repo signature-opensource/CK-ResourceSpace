@@ -473,10 +473,13 @@ public sealed partial class AppContextConfiguration
     /// the App, and the ones the contributors declared), the values the contributors project; and its
     /// "architecture.md": the App described from its content, with its compile time choices (see
     /// <see cref="AppConfiguration.AddArchitecture(string, string)"/>). A file is written only when it changes.
+    /// The build of a deployment removes the development defaults of the handles (<see cref="ConfigurationSecret.DevDefaultKey"/>):
+    /// a deployed host never uses them.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
+    /// <param name="isDeployment">Whether this is the build of a deployment.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool WriteProjections( IActivityMonitor monitor )
+    public bool WriteProjections( IActivityMonitor monitor, bool isDeployment = false )
     {
         bool success = true;
         for( int i = 0; i < _apps.Count; ++i )
@@ -494,11 +497,12 @@ public sealed partial class AppContextConfiguration
             {
                 if( node[key] is JsonObject { Count: 0 } || node[key]?.GetValueKind() is JsonValueKind.True ) node.Remove( key );
             }
-            if( !SetValues( monitor, a, node ) )
+            if( !SetValues( monitor, a, node, isDeployment ) )
             {
                 success = false;
                 continue;
             }
+            if( isDeployment ) RemoveDevDefaults( node );
             var text = $"// Generated from {_builderFolder.LastPart}/{FileName}: do not edit.{Environment.NewLine}"
                        + node.ToJsonString( _writeOptions )
                        + Environment.NewLine;
@@ -565,15 +569,32 @@ public sealed partial class AppContextConfiguration
             if( o[path[^1]] is JsonObject { Count: 0 } ) o[path[^1]] = true;
         }
 
+        // The development defaults of the handles, wherever they are.
+        static void RemoveDevDefaults( JsonNode? n )
+        {
+            if( n is JsonObject o )
+            {
+                foreach( var k in o.Select( kv => kv.Key ).Where( ConfigurationSecret.IsDevDefaultKey ).ToList() ) o.Remove( k );
+                foreach( var (_, c) in o ) RemoveDevDefaults( c );
+            }
+            else if( n is JsonArray array )
+            {
+                foreach( var c in array ) RemoveDevDefaults( c );
+            }
+        }
+
         // The values projected by the contributors: their root section can't be a key of the App.
-        static bool SetValues( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
+        static bool SetValues( IActivityMonitor monitor, AppConfiguration a, JsonObject node, bool isDeployment )
         {
             bool success = true;
             foreach( var (path, value) in a.ProjectedValues.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) )
             {
-                // A burnt value is in the generated code, not in the file (a burnt secret: its value, not its handle).
+                // A burnt value is in the generated code, not in the file (a burnt secret: its value, not its handle nor
+                // its development default). A deployment has no development default.
                 if( a.BinPathConfiguration.CompiledValues.ContainsKey( path )
-                    || (ConfigurationSecret.IsHandlePath( path, out var valuePath ) && a.BinPathConfiguration.CompiledLocks.Contains( valuePath )) )
+                    || ((ConfigurationSecret.IsHandlePath( path, out var valuePath ) || ConfigurationSecret.IsDevDefaultPath( path, out valuePath ))
+                        && a.BinPathConfiguration.CompiledLocks.Contains( valuePath ))
+                    || (isDeployment && ConfigurationSecret.IsDevDefaultPath( path, out _ )) )
                 {
                     continue;
                 }

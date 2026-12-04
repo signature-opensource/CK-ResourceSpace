@@ -309,8 +309,15 @@ A secret is never written in a configuration file: its place holds a **handle**,
   segments of its name: `ConfigurationSecret.TryReadDirectory`, the format of the host). A missing secret is an error,
   a missing optional one leaves its path absent, a name with the placeholders of a fleet is an error (the build is the
   one of all its instances).
+- **A development default** (`{ "$SECRET": "Duende:ClientSecret", "$DEV_DEFAULT": "secret" }`) is a known, risk-free
+  value that the development uses when no source gives the secret: a fresh clone runs without its `#Dev/Secrets.json`.
+  It has the lowest priority, and it is used where `#Dev/Secrets.json` is read only: the development build (a secret of
+  the Compile level burns it, an info says so; the build-time reading of a configurable real object) and the development
+  host (it is projected with its handle). The build of a deployment never uses it (the secret stays required, it is in
+  the manifest) and removes it from the `appsettings.json` it writes (`WriteProjections( monitor, isDeployment: true )`):
+  the merge patch of an overlay keeps it otherwise. It is in clear in a committed file: never a real secret.
 - **A name** is made of segments separated by `:` made of letters, digits, `_` and `-` (`Duende:ClientSecret`); the
-  handle is the only key of its object. Anything else is an error. The handles of a fleet App may use its placeholders
+  handle is the only key of its object, with its optional `"$DEV_DEFAULT"` (a value). Anything else is an error. The handles of a fleet App may use its placeholders
   (`{ "$SECRET": "Worker:{Name}:Key" }`: a secret per instance, resolved with the instance at start): the name of each
   instance is checked; a secret that the build itself needs (the build-time reading of a configurable real object by the
   engine) has no placeholder.
@@ -320,8 +327,8 @@ A secret is never written in a configuration file: its place holds a **handle**,
   says it, wherever the model is read: the sections of the configurable real objects and singletons, the anchors of
   its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`),
   `AppConfiguration.AddSecretKey( path )` for a reader that reads its keys by hand. A plain value where a
-  secret is declared is reported: the development configuration accepts it (a known test secret, an Integrated Security
-  connection string).
+  secret is declared is reported: the development configuration accepts it, a handle with a development default says
+  the same without the report (a known test secret, an Integrated Security connection string).
 - **An engine that needs the value at build time** (the setup of a development database) reads the whole model of a
   configurable real object in the engine run (`GenContext.TryReadBuildConfiguration`, CK.Engine.Core): a burnt secret
   comes from the `CompiledValues`, another one from the `#Dev/Secrets.json` file

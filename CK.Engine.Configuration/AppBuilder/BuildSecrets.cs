@@ -15,6 +15,7 @@ public sealed class BuildSecrets
 {
     readonly IReadOnlyDictionary<string, string>? _values;
     readonly string _source;
+    readonly bool _isDevelopment;
 
     /// <summary>
     /// The environment variable that names the folder of secrets of the build of a deployment (the same format as the one
@@ -27,10 +28,15 @@ public sealed class BuildSecrets
     /// </summary>
     /// <param name="values">The secrets by name, null when the build has no source of secrets.</param>
     /// <param name="source">The source (for the messages): a file, a folder, or why there is none.</param>
-    public BuildSecrets( IReadOnlyDictionary<string, string>? values, string source )
+    /// <param name="isDevelopment">
+    /// Whether this is the development build: the development default of a handle (<see cref="ConfigurationSecret.DevDefaultKey"/>)
+    /// is used when the secret is missing. Never for the build of a deployment.
+    /// </param>
+    public BuildSecrets( IReadOnlyDictionary<string, string>? values, string source, bool isDevelopment = false )
     {
         _values = values;
         _source = source;
+        _isDevelopment = isDevelopment;
     }
 
     /// <summary>
@@ -39,12 +45,17 @@ public sealed class BuildSecrets
     public string Source => _source;
 
     /// <summary>
+    /// Gets whether this is the development build: the development defaults of the handles are used.
+    /// </summary>
+    public bool IsDevelopment => _isDevelopment;
+
+    /// <summary>
     /// Creates the secrets of the development build from the content of the "#Dev/Secrets.json" file of the solution
     /// (see <see cref="AppContextConfiguration.TryLoadDevSecrets"/>).
     /// </summary>
     /// <param name="devSecrets">The secrets of the development.</param>
     /// <returns>The secrets of the build.</returns>
-    public static BuildSecrets ForDevelopment( IReadOnlyDictionary<string, string> devSecrets ) => new( devSecrets, $"\"#Dev/{ConfigurationSecret.DevFileName}\"" );
+    public static BuildSecrets ForDevelopment( IReadOnlyDictionary<string, string> devSecrets ) => new( devSecrets, $"\"#Dev/{ConfigurationSecret.DevFileName}\"", isDevelopment: true );
 
     /// <summary>
     /// Loads the secrets of a build: the "#Dev/Secrets.json" file of the solution for the development build, the folder
@@ -88,16 +99,18 @@ public sealed class BuildSecrets
     /// <summary>
     /// Resolves a secret of the Compile level: its value is burnt in the binary (a warning says so). A name with the
     /// placeholders of a fleet is an error (the build is the one of all its instances), so is a missing secret, unless the
-    /// handle is optional (its path is then absent: false is returned without error).
+    /// development build has the development default of the handle (it is burnt, an info says so) or the handle is
+    /// optional (its path is then absent: false is returned without error).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="path">The configuration path of the value (for the messages).</param>
     /// <param name="name">The name of the secret.</param>
     /// <param name="isOptional">Whether the handle is optional (<c>"$SECRET?"</c>).</param>
+    /// <param name="devDefault">The development default of the handle (<see cref="ConfigurationSecret.DevDefaultKey"/>).</param>
     /// <param name="value">The value when it is resolved.</param>
     /// <param name="success">False when an error is logged.</param>
     /// <returns>True when the value is resolved.</returns>
-    public bool TryResolve( IActivityMonitor monitor, string path, string name, bool isOptional, [NotNullWhen( true )] out string? value, ref bool success )
+    public bool TryResolve( IActivityMonitor monitor, string path, string name, bool isOptional, string? devDefault, [NotNullWhen( true )] out string? value, ref bool success )
     {
         value = null;
         if( name.Contains( '{' ) )
@@ -109,6 +122,12 @@ public sealed class BuildSecrets
         if( _values != null && _values.TryGetValue( name, out value ) )
         {
             monitor.Warn( $"\"{path}\" is a secret of the Compile level: the value of the secret '{name}' is burnt in the binary (whoever has the binary has the secret, changing it needs a build)." );
+            return true;
+        }
+        if( _isDevelopment && devDefault != null )
+        {
+            monitor.Info( $"\"{path}\" is a secret of the Compile level: the secret '{name}' is missing from {_source}, its development default is burnt in the binary." );
+            value = devDefault;
             return true;
         }
         var why = _values == null ? _source : $"the secret '{name}' is missing from {_source}";

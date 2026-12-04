@@ -133,7 +133,7 @@ public sealed partial class AppContextConfiguration
             foreach( var c in s.GetChildren() )
             {
                 var path = prefix.Length == 0 ? c.Key : $"{prefix}:{c.Key}";
-                if( c.Value != null && !ConfigurationSecret.IsHandleKey( c.Key, out _ ) )
+                if( c.Value != null && !ConfigurationSecret.IsHandleKey( c.Key, out _ ) && !ConfigurationSecret.IsDevDefaultKey( c.Key ) )
                 {
                     yield return (path, c.Value);
                 }
@@ -181,9 +181,23 @@ public sealed partial class AppContextConfiguration
                     monitor.Error( $"Invalid secret name at \"{c.Path}\": a name is made of segments separated by ':' made of letters, digits, '_' and '-' (\"Duende:ClientSecret\")." );
                     success = false;
                 }
-                if( section.GetChildren().Skip( 1 ).Any() )
+                if( section.GetChildren().Count( s => !ConfigurationSecret.IsDevDefaultKey( s.Key ) ) > 1 )
                 {
-                    monitor.Error( $"\"{section.Path}\" is a secret handle: \"{c.Key}\" must be its only key." );
+                    monitor.Error( $"\"{section.Path}\" is a secret handle: \"{c.Key}\" must be its only key (with its optional \"{ConfigurationSecret.DevDefaultKey}\")." );
+                    success = false;
+                }
+            }
+            else if( ConfigurationSecret.IsDevDefaultKey( c.Key ) )
+            {
+                // The development default of a handle: a value, beside the handle.
+                if( !section.GetChildren().Any( s => ConfigurationSecret.IsHandleKey( s.Key, out _ ) ) )
+                {
+                    monitor.Error( $"\"{c.Path}\" is the development default of a secret handle: \"{section.Path}\" must be a handle ({{ \"{ConfigurationSecret.HandleKey}\": \"<Name>\", \"{ConfigurationSecret.DevDefaultKey}\": \"<value>\" }})." );
+                    success = false;
+                }
+                else if( c.Value == null )
+                {
+                    monitor.Error( $"\"{c.Path}\" is the development default of a secret handle: it is a value, not a section." );
                     success = false;
                 }
             }
