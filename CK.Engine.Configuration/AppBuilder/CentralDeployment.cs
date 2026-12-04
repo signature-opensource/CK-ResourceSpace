@@ -613,7 +613,8 @@ public sealed class CentralDeployment
     /// <see cref="CheckPerDeployment"/>, as data: the configurator checks the documents that it edits with it).
     /// A value is written by the overlay when the overlay holds its path, or a prefix of it whose value is not an object
     /// (a value, an array or null: the merge patch replaces it whole). A path is reported once, with the source of the
-    /// first pattern that covers it.
+    /// first pattern that covers it. The development default of a handle (<see cref="ConfigurationSecret.DevDefaultKey"/>)
+    /// is not a value of a deployment: a deployment never uses it, it writes the handle only.
     /// </summary>
     /// <param name="merged">The merged configuration of the deployment (without its markers).</param>
     /// <param name="overlay">The overlay of the deployment (its own "ckonf.json", without its markers).</param>
@@ -658,6 +659,7 @@ public sealed class CentralDeployment
 
         void Add( string path, string source )
         {
+            if( ConfigurationSecret.IsDevDefaultPath( path, out _ ) ) return;
             if( !IsWritten( overlay, path ) && reported.Add( path ) ) result.Add( new InheritedPerDeploymentValue( path, source ) );
         }
     }

@@ -222,14 +222,17 @@ public class CentralDeploymentTests
             {
               "Defaults": { "App": { "Port": 1 } },
               "AppContexts": { "B": { "App": { "Local": { "Urls": "x", "Other": [ 1, 2 ] } } } },
-              "Demo": { "A": 1, "B": 2 }
+              "Demo": { "A": 1, "B": 2 },
+              "Db": { "Cs": { "$SECRET": "Db", "$DEV_DEFAULT": "Integrated Security=True" } }
             }
             """ )!;
-        var overlay = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse( """{ "AppContexts": { "B": { "App": { "Local": { "Other": [ 3 ] } } } }, "Demo": { "A": 3 } }""" )!;
+        // The development default of a handle is not a value of a deployment: writing the handle is enough.
+        var overlay = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse( """{ "AppContexts": { "B": { "App": { "Local": { "Other": [ 3 ] } } } }, "Demo": { "A": 3 }, "Db": { "Cs": { "$SECRET": "Prod:Db" } } }""" )!;
         var inherited = CentralDeployment.FindInheritedValues( merged,
                                                                overlay,
                                                                [
                                                                    new PerDeploymentPattern( "", "Demo", "marker" ),
+                                                                   new PerDeploymentPattern( "", "Db:Cs", "secret" ),
                                                                    new PerDeploymentPattern( "AppContexts:B:App", "Local:*", "app", IsApp: true ),
                                                                    new PerDeploymentPattern( "AppContexts:B:App", "Port", "port", IsApp: true ),
                                                                    new PerDeploymentPattern( "", "Demo:B", "again" ),
