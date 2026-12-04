@@ -43,6 +43,25 @@ Models that are not referenced by any CKEngines are the "heads": only them will 
 no "user Models", when all the Models are "basic" assemblies or purely "model definer" assemblies.
 In this case there is no "head". This is sound, there's nothing to process and can be trivially handled by using the Explicit mode.
 
+## The packages of a BinPath
+
+A package is the set of the types of a Model assembly, as the type cache computes them; its closure is the Models that
+it references (`CachedAssembly.Models`, the `[RemoveModel]` applied). A BinPath writes packages as `"*, Assembly"` in its
+types (`BinPathConfiguration.Packages`, the roots) and in its excluded types (`BinPathConfiguration.ExcludedPackages`).
+`PackageSelection.Compute` (from the head assemblies of the BinPath) gives its `PackageSelection<T>`:
+
+- **The roots** are the written packages; without one, the head assemblies: every Model of the BinPath is in.
+- **The kept packages** (`Kept`) are the ones that a root reaches without crossing an excluded package: an excluded
+  package cuts the closure, its types leave with the packages that only it brings (`Cut`); a package that a kept one
+  also brings stays. A root reaches only its own closure.
+- **The problems** (`PackageSelection<T>.LogProblems`): a written package that is not a Model of the BinPath is an error
+  (its PackageReference is missing); an exclusion that matches nothing is a warning; with written roots, the Models of
+  the BinPath that no root reaches are out of the set, a warning (`Unreached`: a reference that no package selects).
+
+`PackageSelection<T>.Keeps` is true for an assembly that is not a Model of the BinPath (a type that a package adds with
+`[AddType]`). `PackageSelection<T>` works on any graph of packages (`T`): the engine (CK.TypeSet) and the worker of the
+configurator compute the packages of an App with it.
+
 ## BinPath similarity
 Multiple BinPaths can be involved in a CKomposition: more than one application can be CKomposed from the same code base, each of them
 based on a subset of the "whole application".
