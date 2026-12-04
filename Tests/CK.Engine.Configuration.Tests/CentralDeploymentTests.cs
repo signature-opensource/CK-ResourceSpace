@@ -123,6 +123,20 @@ public class CentralDeploymentTests
     }
 
     [Test]
+    public void a_deployment_has_no_development_default()
+    {
+        var central = Create( _central.Replace( "\"Demo\": { \"Password\": \"pass\" }",
+                                                "\"Demo\": { \"Password\": { \"$SECRET\": \"Demo:Password\", \"$DEV_DEFAULT\": \"pass\" } }" ),
+                              ("#Production", """{ "AppContexts": { "Front": { "App": { "Demo": { "Password": { "$SECRET": "Demo:Password" } } } } } }""") );
+        central.AppContexts.Single().Configuration["App:Demo:Password:$DEV_DEFAULT"].ShouldBe( "pass" );
+        var production = Load( central ).Single();
+        production.Merged.ToJsonString().ShouldNotContain( "$DEV_DEFAULT" );
+        production.Configuration.Configuration["AppContexts:Front:App:Demo:Password:$SECRET"].ShouldBe( "Demo:Password" );
+        production.WriteMergedFile( TestHelper.Monitor, central ).ShouldBeTrue();
+        File.ReadAllText( production.Folder.AppendPart( CentralDeployment.MergedFileName ) ).ShouldNotContain( "$DEV_DEFAULT" );
+    }
+
+    [Test]
     public void the_values_per_deployment_are_written_by_the_deployment_itself()
     {
         var central = Create( _central,

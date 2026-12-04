@@ -359,6 +359,9 @@ public sealed class CentralDeployment
         }
         var merged = (JsonObject)(baseDeployment?.Merged ?? central.RootWithoutMarkers).DeepClone();
         merged = (JsonObject)MergePatch( merged, raw.Overlay )!;
+        // A deployment never uses the development default of a secret: its configuration doesn't have it (the merged
+        // file, the projections).
+        AppContextConfiguration.RemoveDevDefaults( merged );
         if( raw.Domain != null ) merged["Domain"] = raw.Domain;
         merged["Environment"] = raw.Environment;
         var file = raw.Folder.AppendPart( CentralConfiguration.FileName );

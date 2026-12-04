@@ -288,6 +288,13 @@ public sealed partial class AppContextConfiguration
         var xBinPaths = new XElement( EngineConfiguration.xBinPaths );
         foreach( var (name, a, node) in declaredApps.OrderBy( a => a.Name, StringComparer.OrdinalIgnoreCase ) )
         {
+            var retired = a.GetChildren().Where( c => RetiredAppKeys.Contains( c.Key ) ).Select( c => c.Key ).ToList();
+            if( retired.Count > 0 )
+            {
+                monitor.Error( $"The App '{name}' has {string.Join( " and ", retired.Select( k => $"\"{k}\"" ) )}: an App has no such key, its assemblies are the references of its App project and its \"Types\" decide its set (remove {(retired.Count == 1 ? "it" : "them")})." );
+                success = false;
+                continue;
+            }
             var bare = CkonfReader.BareProjectName( name );
             var appProject = ResolveProject( monitor, builderFolder, solutionFolder, name, a, "AppProject", $"{bare}.App" );
             var hostProject = ResolveProject( monitor, builderFolder, solutionFolder, name, a, "HostProject", $"{bare}.Host" );
@@ -399,6 +406,20 @@ public sealed partial class AppContextConfiguration
         return full;
     }
 
+    // The development defaults of the handles ("$DEV_DEFAULT"), wherever they are: a deployment never has them.
+    internal static void RemoveDevDefaults( JsonNode? n )
+    {
+        if( n is JsonObject o )
+        {
+            foreach( var k in o.Select( kv => kv.Key ).Where( ConfigurationSecret.IsDevDefaultKey ).ToList() ) o.Remove( k );
+            foreach( var (_, c) in o ) RemoveDevDefaults( c );
+        }
+        else if( n is JsonArray array )
+        {
+            foreach( var c in array ) RemoveDevDefaults( c );
+        }
+    }
+
     // The engine's BinPath: the same XML as a "CKSetup.xml" BinPath, so that the engine receives what it always received.
     static XElement? CreateBinPathXml( IActivityMonitor monitor,
                                        string name,
@@ -407,12 +428,6 @@ public sealed partial class AppContextConfiguration
                                        NormalizedPath binFolder,
                                        NormalizedPath hostProject )
     {
-        var retired = a.GetChildren().Where( c => RetiredAppKeys.Contains( c.Key ) ).Select( c => c.Key ).ToList();
-        if( retired.Count > 0 )
-        {
-            monitor.Error( $"The App '{name}' has {string.Join( " and ", retired.Select( k => $"\"{k}\"" ) )}: an App has no such key, its assemblies are the references of its App project and its \"Types\" decide its set (remove {(retired.Count == 1 ? "it" : "them")})." );
-            return null;
-        }
         // The assemblies of an App are always the ones of its folder (the references of its App project): its "Types"
         // select among them (no package: the playground and the single types; with packages: their closure).
         var x = new XElement( EngineConfiguration.xBinPath,
@@ -587,20 +602,6 @@ public sealed partial class AppContextConfiguration
                 o = child;
             }
             if( o[path[^1]] is JsonObject { Count: 0 } ) o[path[^1]] = true;
-        }
-
-        // The development defaults of the handles, wherever they are.
-        static void RemoveDevDefaults( JsonNode? n )
-        {
-            if( n is JsonObject o )
-            {
-                foreach( var k in o.Select( kv => kv.Key ).Where( ConfigurationSecret.IsDevDefaultKey ).ToList() ) o.Remove( k );
-                foreach( var (_, c) in o ) RemoveDevDefaults( c );
-            }
-            else if( n is JsonArray array )
-            {
-                foreach( var c in array ) RemoveDevDefaults( c );
-            }
         }
 
         // The values projected by the contributors: their root section can't be a key of the App.
