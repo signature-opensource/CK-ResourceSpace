@@ -56,15 +56,19 @@ public sealed partial class AppContextConfiguration
          .Append( "- The Builder: `" ).Append( Path.GetRelativePath( a.HostProjectPath, _builderFolder ).Replace( '\\', '/' ) ).Append( '`' ).Append( nl ).Append( nl );
         b.Append( "## The type set" ).Append( nl ).Append( nl );
         bool any = false;
-        foreach( var key in new[] { "Types", "ExcludedTypes", "Assemblies" } )
+        foreach( var key in new[] { "Types", "ExcludedTypes" } )
         {
             if( appNode[key] is not JsonNode n ) continue;
             any = true;
-            var items = n is JsonArray array ? array.Select( i => i?.ToString() ?? "" ).ToList() : [n.ToString()];
+            // A single type with its kind ({ "Name", "Kind" }) is written "Name (Kind)".
+            static string Item( JsonNode? i ) => i is JsonObject o
+                                                    ? (o["Kind"] is JsonNode k ? $"{o["Name"]} ({k})" : o["Name"]?.ToString() ?? "")
+                                                    : i?.ToString() ?? "";
+            var items = n is JsonArray array ? array.Select( Item ).ToList() : [Item( n )];
             b.Append( "- " ).Append( key ).Append( ": " )
              .Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( nl );
         }
-        if( !any ) b.Append( "The types of the packages of the App project (discovered from its folder)." ).Append( nl );
+        if( !any ) b.Append( "The types of the Model packages that the App project references (the playground)." ).Append( nl );
         b.Append( nl );
         if( a.ConfigurableTypes.Count > 0 )
         {
@@ -99,8 +103,18 @@ public sealed partial class AppContextConfiguration
     }
 
     // The compile time keys of an App (not projected).
-    static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "Assemblies",
-                                         "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles"];
+    static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "CompileOption", "GenerateSourceFiles"];
+
+    /// <summary>
+    /// Gets the keys of a "CKSetup.xml" BinPath that an App doesn't accept (case insensitive): <c>"Assemblies"</c> and
+    /// <c>"DiscoverAssembliesFromPath"</c>. The assemblies of an App are the references of its App project, and its
+    /// <c>"Types"</c> decide its set: without a package (<c>"*, Assembly"</c>), every Model package that it references
+    /// (the playground) and its single types; with at least one, the closure of its packages and its single types.
+    /// </summary>
+    public static IReadOnlySet<string> RetiredAppKeys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
+    {
+        "Assemblies", "DiscoverAssembliesFromPath"
+    };
 
     /// <summary>
     /// Gets the structural keys of the root of an AppContext (case insensitive): its <c>"App"</c> or its <c>"Apps"</c>,
@@ -393,15 +407,21 @@ public sealed partial class AppContextConfiguration
                                        NormalizedPath binFolder,
                                        NormalizedPath hostProject )
     {
+        var retired = a.GetChildren().Where( c => RetiredAppKeys.Contains( c.Key ) ).Select( c => c.Key ).ToList();
+        if( retired.Count > 0 )
+        {
+            monitor.Error( $"The App '{name}' has {string.Join( " and ", retired.Select( k => $"\"{k}\"" ) )}: an App has no such key, its assemblies are the references of its App project and its \"Types\" decide its set (remove {(retired.Count == 1 ? "it" : "them")})." );
+            return null;
+        }
+        // The assemblies of an App are always the ones of its folder (the references of its App project): its "Types"
+        // select among them (no package: the playground and the single types; with packages: their closure).
         var x = new XElement( EngineConfiguration.xBinPath,
                               new XAttribute( EngineConfiguration.xName, name ),
                               new XAttribute( EngineConfiguration.xPath, binFolder ),
+                              new XAttribute( EngineConfiguration.xDiscoverAssembliesFromPath, true ),
                               new XElement( EngineConfiguration.xProjectPath, hostProject.Path ) );
-        if( a["DiscoverAssembliesFromPath"] is string discover ) x.Add( new XAttribute( EngineConfiguration.xDiscoverAssembliesFromPath, discover ) );
         if( a["CompileOption"] is string compile ) x.Add( new XElement( EngineConfiguration.xCompileOption, compile ) );
         if( a["GenerateSourceFiles"] is string generate ) x.Add( new XElement( EngineConfiguration.xGenerateSourceFiles, generate ) );
-        var assemblies = ReadList( a, "Assemblies" );
-        if( assemblies.Count > 0 ) x.Add( new XElement( EngineConfiguration.xAssemblies, assemblies.Select( a => new XElement( EngineConfiguration.xAssembly, a ) ) ) );
         var excluded = ReadList( a, "ExcludedTypes" );
         if( excluded.Count > 0 ) x.Add( new XElement( EngineConfiguration.xExcludedTypes, excluded.Select( t => new XElement( EngineConfiguration.xType, t ) ) ) );
         var types = a.TryGetSection( "Types" );

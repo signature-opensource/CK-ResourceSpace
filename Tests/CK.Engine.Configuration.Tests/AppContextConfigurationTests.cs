@@ -43,7 +43,6 @@ public class AppContextConfigurationTests
                 {
                   "Name": "$Back2",
                   "CompileOption": "Parse",
-                  "DiscoverAssembliesFromPath": true,
                   "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
                              { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
                   "AppIdentity": { "FullName": "Sample/$Back2" }
@@ -67,11 +66,19 @@ public class AppContextConfigurationTests
         back2.BinPathConfiguration.Path.ShouldBe( root.AppendPart( "Back2.App" ).Combine( "bin/Debug/net10.0" ) );
         back2.BinPathConfiguration.ProjectPath.ShouldBe( root.AppendPart( "Back2.Host" ) );
         back2.BinPathConfiguration.CompileOption.ShouldBe( CompileOption.Parse );
+        // An App always discovers its folder: single types without a package add to the playground.
         back2.BinPathConfiguration.DiscoverAssembliesFromPath.ShouldBeTrue();
+        back2.BinPathConfiguration.Assemblies.ShouldBeEmpty();
+        app.Apps[0].BinPathConfiguration.DiscoverAssembliesFromPath.ShouldBeTrue();
         back2.BinPathConfiguration.Types.Count.ShouldBe( 2 );
         back2.BinPathConfiguration.Types.Single( t => t.Type == typeof( IParallelLogger ) ).Kind
              .ShouldBe( ConfigurableAutoServiceKind.IsContainerConfiguredService | ConfigurableAutoServiceKind.IsScoped );
         back2.Configuration["AppIdentity:FullName"].ShouldBe( "Sample/$Back2" );
+
+        // The architecture writes a single type with its kind on one line.
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        File.ReadAllText( back2.HostProjectPath.AppendPart( AppContextConfiguration.ArchitectureFileName ) )
+            .ShouldContain( "- Types: `CK.Core.IActivityMonitor, CK.ActivityMonitor`, `CK.Core.IParallelLogger, CK.ActivityMonitor (IsContainerConfiguredService|IsScoped)`" );
     }
 
     [Test]
@@ -255,6 +262,8 @@ public class AppContextConfigurationTests
     [TestCase( """{ "App": { "Name": "Back" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "$Back", "name": "Back" } }""", "Duplicate key 'App:name'" )]
     [TestCase( """{ "Other": 1, "App": { "Name": "$Back" } }""", "Invalid \"Other\" in" )]
+    [TestCase( """{ "App": { "Name": "$Back", "DiscoverAssembliesFromPath": true } }""", "The App '$Back' has \"DiscoverAssembliesFromPath\": an App has no such key" )]
+    [TestCase( """{ "App": { "Name": "$Back", "Assemblies": [ "A" ], "discoverAssembliesFromPath": false } }""", "The App '$Back' has \"Assemblies\" and \"discoverAssembliesFromPath\"" )]
     public void invalid_configurations_are_errors( string ckonf, string expected )
     {
         var builder = CreateSolution( ckonf, "Back" );
