@@ -55,10 +55,14 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   "../Back1.Host" project (its host, the `ProjectPath` of its engine BinPath). `"AppProject"` and `"HostProject"`
   (relative to the `ckonf.json` folder) depart from this convention: the projection of a central configuration always
   writes them. A path that leaves the solution's folder is an error.
-- **The compile time keys of an App:** `Name`, `Types` (an assembly qualified name, or `{ "Name", "Kind" }`),
-  `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject` and
+- **The compile time keys of an App:** `Name`, `Types` (a package `"*, Assembly"`, an assembly qualified name, or
+  `{ "Name", "Kind" }`), `ExcludedTypes` (a package or a type), `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject` and
   `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the structural
   keys of an App (`AppContextConfiguration.AppStructuralKeys`). The other keys are the configuration of the host.
+- **The packages of an App:** a `"*, Assembly"` entry of its `Types` is a package of the App (all the types of its
+  assembly, with the packages it references); with at least one, the types of the App are the ones of its packages
+  (see `BinPathConfiguration.Packages`), and the assembly of its App project is one of them (the projection adds it).
+  An excluded package cuts the closure. The assemblies still come from the references of the App project.
 - **The configurable singletons of an App** (an `IConfigurableSingletonAutoService` that names its section with
   `[ConfigurableSingleton( "X" )]`: a singleton auto service that is its own configuration model) are root keys of the
   App: `"X": { ... }` is written as is in the host's `appsettings.json`, so that a value has one path, `"X:Y"`, in the
@@ -352,8 +356,8 @@ Then it receives an `AppBuilderContext`:
     burnt (`BinPathConfiguration.CompiledValues`, a secret by its value): the run time reads it from the generated code.
   - `AppConfiguration.AddDeclarationKey( path )` keeps a declaration: a section (a feature of a client) that the
     projection empties (all its keys are compile time keys) is written as `true`.
-  - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a party's, a client's:
-    see `TypeSetConfiguration`): a subset of its types, computed at the start of the build.
+  - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a client's: see
+    `TypeSetConfiguration`): a subset of its types, computed at the start of the build.
   - `AppConfiguration.DeclareInitSection( path )` declares a section read at start: a `"$LOCK"` can restrict it.
   - `AppConfiguration.DeclareSectionKinds( path, kinds, fallbacks )` declares an anchor (see above).
 - `IAppBuilderContributor.SectionKinds` are all the section kinds that the contributor declares (see above).
