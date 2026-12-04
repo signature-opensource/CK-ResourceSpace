@@ -224,7 +224,7 @@ public class AppContextConfigurationTests
         settings.ShouldContain( "\"Size\": 3" );
         var architecture = File.ReadAllText( host.AppendPart( AppContextConfiguration.ArchitectureFileName ) ).ReplaceLineEndings( "\n" );
         architecture.ShouldStartWith( "<!-- Generated from Backs.Builder/ckonf.json: do not edit. -->\n# The App '$Front'" );
-        architecture.ShouldContain( "## The type set\n\n- Types: *(none)*\n" );
+        architecture.ShouldContain( "## The type set\n\nThe types of the Model packages that the App project references (its heads and what they bring).\n\n- Types: *(none)*\n" );
         architecture.ShouldContain( "## The party\n\nIts kind is `DefaultApp`.\n" );
     }
 
@@ -414,27 +414,33 @@ public class AppContextConfigurationTests
     }
 
     [Test]
-    public void an_App_that_selects_packages_keeps_its_own_assembly()
+    public void the_packages_of_an_App_are_its_references_its_Types_has_single_types_only()
     {
         var builder = CreateSolution( """
             {
               "Apps": [
-                { "Name": "$Back1", "Types": [ "*, CK.IO.Actor", "CK.Core.IActivityMonitor, CK.ActivityMonitor" ], "ExcludedTypes": [ "*, CK.DB.Zone" ] },
-                { "Name": "$Back2" }
+                { "Name": "$Back1", "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ], "ExcludedTypes": [ "*, CK.DB.Zone" ] }
               ]
             }
-            """, "Back1", "Back2" );
-        var root = builder.RemoveLastPart();
-        File.WriteAllText( root.AppendPart( "Back1.App" ).AppendPart( "Back1.App.csproj" ),
-                           "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><AssemblyName>Sample.Back1</AssemblyName></PropertyGroup></Project>" );
+            """, "Back1" );
         Load( builder, out var engine ).ShouldNotBeNull();
-        engine.ShouldNotBeNull();
-        var back1 = engine.FindBinPath( "Back1" ).ShouldNotBeNull();
-        // The assembly of the App project is a package of the App.
-        back1.Packages.Order().ShouldBe( ["CK.IO.Actor", "Sample.Back1"] );
+        var back1 = engine.ShouldNotBeNull().FindBinPath( "Back1" ).ShouldNotBeNull();
+        // The engine discovers the folder of the App: its references are its packages.
+        back1.DiscoverAssembliesFromPath.ShouldBeTrue();
+        back1.Packages.ShouldBeEmpty();
         back1.ExcludedPackages.ShouldBe( ["CK.DB.Zone"] );
         back1.Types.Select( t => t.Type ).ShouldBe( [typeof( IActivityMonitor )] );
-        // No package: the playground, the App project doesn't matter (Back2.App has no project file).
-        engine.FindBinPath( "Back2" ).ShouldNotBeNull().Packages.ShouldBeEmpty();
+    }
+
+    [TestCase( "*, CK.IO.Actor", "Invalid \"ckonf:App:Types:0\": '*, CK.IO.Actor' is a package. The packages of an App are the references of its App project (its PackageReference 'CK.IO.Actor')" )]
+    [TestCase( "CK.IO.*, CK.IO.Actor", "a pattern selects a package only" )]
+    public void a_package_or_a_pattern_in_the_Types_of_an_App_is_an_error( string entry, string message )
+    {
+        var builder = CreateSolution( $$"""{ "App": { "Name": "$Back", "Types": [ "{{entry}}" ] } }""", "Back" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            Load( builder, out var engine ).ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( message ), $"Expected: {message}" );
+        }
     }
 }

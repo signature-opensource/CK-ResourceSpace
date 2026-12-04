@@ -142,7 +142,8 @@ public sealed partial class BinPathConfiguration
     /// Gets the packages (the names of their assemblies) that are the roots of this BinPath: written <c>"*, Assembly"</c>
     /// in its types. When at least one is written, the types of this BinPath are restricted to the ones of the packages
     /// of their closure (the Models that they reference), plus the single <see cref="Types"/>. When none is written,
-    /// every Model of the BinPath is in (the playground).
+    /// every Model of the BinPath is in. The App of a <c>ckonf.json</c> writes none: its packages are the references of
+    /// its App project.
     /// <para>
     /// The assemblies still come from the BinPath (<see cref="DiscoverAssembliesFromPath"/> or <see cref="Assemblies"/>):
     /// a package that is not among them is an error.

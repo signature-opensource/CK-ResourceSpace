@@ -54,12 +54,14 @@ public sealed partial class AppContextConfiguration
         b.Append( "## The projects" ).Append( nl ).Append( nl )
          .Append( "- The App: `" ).Append( Path.GetRelativePath( a.HostProjectPath, a.AppProjectPath ).Replace( '\\', '/' ) ).Append( '`' ).Append( nl )
          .Append( "- The Builder: `" ).Append( Path.GetRelativePath( a.HostProjectPath, _builderFolder ).Replace( '\\', '/' ) ).Append( '`' ).Append( nl ).Append( nl );
-        b.Append( "## The type set" ).Append( nl ).Append( nl );
-        bool any = false;
+        b.Append( "## The type set" ).Append( nl ).Append( nl )
+         .Append( "The types of the Model packages that the App project references (its heads and what they bring)." ).Append( nl );
+        bool first = true;
         foreach( var key in new[] { "Types", "ExcludedTypes" } )
         {
             if( appNode[key] is not JsonNode n ) continue;
-            any = true;
+            if( first ) b.Append( nl );
+            first = false;
             // A single type with its kind ({ "Name", "Kind" }) is written "Name (Kind)".
             static string Item( JsonNode? i ) => i is JsonObject o
                                                     ? (o["Kind"] is JsonNode k ? $"{o["Name"]} ({k})" : o["Name"]?.ToString() ?? "")
@@ -68,7 +70,6 @@ public sealed partial class AppContextConfiguration
             b.Append( "- " ).Append( key ).Append( ": " )
              .Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( nl );
         }
-        if( !any ) b.Append( "The types of the Model packages that the App project references (the playground)." ).Append( nl );
         b.Append( nl );
         if( a.ConfigurableTypes.Count > 0 )
         {
@@ -107,9 +108,9 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// Gets the keys of a "CKSetup.xml" BinPath that an App doesn't accept (case insensitive): <c>"Assemblies"</c> and
-    /// <c>"DiscoverAssembliesFromPath"</c>. The assemblies of an App are the references of its App project, and its
-    /// <c>"Types"</c> decide its set: without a package (<c>"*, Assembly"</c>), every Model package that it references
-    /// (the playground) and its single types; with at least one, the closure of its packages and its single types.
+    /// <c>"DiscoverAssembliesFromPath"</c>. The packages of an App are the references of its App project (its heads,
+    /// with what they bring): its set is their Model assemblies, minus its <c>"ExcludedTypes"</c>, plus the single types
+    /// of its <c>"Types"</c>.
     /// </summary>
     public static IReadOnlySet<string> RetiredAppKeys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
     {
@@ -291,7 +292,7 @@ public sealed partial class AppContextConfiguration
             var retired = a.GetChildren().Where( c => RetiredAppKeys.Contains( c.Key ) ).Select( c => c.Key ).ToList();
             if( retired.Count > 0 )
             {
-                monitor.Error( $"The App '{name}' has {string.Join( " and ", retired.Select( k => $"\"{k}\"" ) )}: an App has no such key, its assemblies are the references of its App project and its \"Types\" decide its set (remove {(retired.Count == 1 ? "it" : "them")})." );
+                monitor.Error( $"The App '{name}' has {string.Join( " and ", retired.Select( k => $"\"{k}\"" ) )}: an App has no such key, its packages are the references of its App project (remove {(retired.Count == 1 ? "it" : "them")})." );
                 success = false;
                 continue;
             }
@@ -305,7 +306,7 @@ public sealed partial class AppContextConfiguration
             }
             // The BinPath is named after the ".App" project ("Auth3.Jobs"): an App's name has a '$'.
             var binPathName = GetBinPathName( name, a["AppProject"] );
-            var x = CreateBinPathXml( monitor, binPathName, a, appProject, appProject.Combine( msBuildOutputPath ), hostProject );
+            var x = CreateBinPathXml( monitor, binPathName, a, appProject.Combine( msBuildOutputPath ), hostProject );
             if( x == null )
             {
                 success = false;
@@ -424,12 +425,11 @@ public sealed partial class AppContextConfiguration
     static XElement? CreateBinPathXml( IActivityMonitor monitor,
                                        string name,
                                        ImmutableConfigurationSection a,
-                                       NormalizedPath appProject,
                                        NormalizedPath binFolder,
                                        NormalizedPath hostProject )
     {
-        // The assemblies of an App are always the ones of its folder (the references of its App project): its "Types"
-        // select among them (no package: the playground and the single types; with packages: their closure).
+        // The packages of an App are the references of its App project (its heads, with what they bring): the engine
+        // discovers its folder. Its "ExcludedTypes" cut them, its "Types" add single types.
         var x = new XElement( EngineConfiguration.xBinPath,
                               new XAttribute( EngineConfiguration.xName, name ),
                               new XAttribute( EngineConfiguration.xPath, binFolder ),
@@ -452,42 +452,23 @@ public sealed partial class AppContextConfiguration
                     monitor.Error( $"Invalid \"{t.Path}\": a type is its assembly qualified name, or {{ \"Name\": \"...\", \"Kind\": \"...\" }}." );
                     return null;
                 }
+                // The packages of an App are the heads of its App project (its references): "Types" has single types only.
+                if( !TypeNamePattern.TryGetPackageName( typeName, out var package, out var error ) )
+                {
+                    monitor.Error( $"Invalid \"{t.Path}\": {error}" );
+                    return null;
+                }
+                if( package != null )
+                {
+                    monitor.Error( $"Invalid \"{t.Path}\": '{typeName}' is a package. The packages of an App are the references of its App project (its PackageReference '{package}'): its \"Types\" has single types only." );
+                    return null;
+                }
                 var kind = t.Value == null ? t["Kind"] : null;
                 xTypes.Add( new XElement( EngineConfiguration.xType, kind != null ? new XAttribute( EngineConfiguration.xKind, kind ) : null, typeName ) );
-            }
-            // An App that selects packages keeps its own types: the assembly of its App project is a package of it.
-            var packages = xTypes.Elements().Select( t => TypeNamePattern.TryGetPackageName( t.Value, out var p, out _ ) ? p : null )
-                                            .Where( p => p != null )
-                                            .ToHashSet( StringComparer.OrdinalIgnoreCase );
-            if( packages.Count > 0 )
-            {
-                var own = GetProjectAssemblyName( monitor, appProject );
-                if( own == null ) return null;
-                if( !packages.Contains( own ) ) xTypes.Add( new XElement( EngineConfiguration.xType, $"*, {own}" ) );
             }
             x.Add( xTypes );
         }
         return x;
-    }
-
-    // The name of the assembly of a project: its <AssemblyName> or the name of its project file. The project file of a
-    // folder is the one named after it, or its only one.
-    static string? GetProjectAssemblyName( IActivityMonitor monitor, NormalizedPath projectFolder )
-    {
-        var named = projectFolder.AppendPart( projectFolder.LastPart + ".csproj" );
-        string? file = File.Exists( named ) ? named : null;
-        if( file == null )
-        {
-            var all = Directory.GetFiles( projectFolder, "*.csproj" );
-            if( all.Length != 1 )
-            {
-                monitor.Error( $"Unable to find the project file of '{projectFolder}': expected '{named.LastPart}' or a single project file (found {all.Length})." );
-                return null;
-            }
-            file = all[0];
-        }
-        var assemblyName = XDocument.Load( file ).Root?.Elements( "PropertyGroup" ).Elements( "AssemblyName" ).Select( e => e.Value.Trim() ).LastOrDefault( v => v.Length > 0 );
-        return assemblyName ?? Path.GetFileNameWithoutExtension( file );
     }
 
     static List<string> ReadList( ImmutableConfigurationSection c, string key )

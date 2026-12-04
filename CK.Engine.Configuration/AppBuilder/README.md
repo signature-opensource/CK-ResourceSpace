@@ -60,14 +60,13 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   and `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the
   structural keys of an App (`AppContextConfiguration.AppStructuralKeys`). The other keys are the configuration of the
   host.
-- **The assemblies of an App** are the references of its App project: its engine BinPath always discovers its folder.
-  `"Assemblies"` and `"DiscoverAssembliesFromPath"`, the keys of a "CKSetup.xml" BinPath, are an error in an App
+- **The packages of an App are the references of its App project:** its `PackageReference`s and `ProjectReference`s
+  are its heads, the packages that they bring (their NuGet dependencies) are in too. The engine BinPath of the App
+  discovers its folder: its set is every Model assembly there, minus its `"ExcludedTypes"` (a package `"*, Assembly"`
+  cuts the Models that only it brings, or a single type), plus the single types of its `"Types"`. A package
+  (`"*, Assembly"`) in the `"Types"` of an App is an error: it is a reference of its App project. `"Assemblies"` and
+  `"DiscoverAssembliesFromPath"`, the keys of a "CKSetup.xml" BinPath, are an error in an App
   (`AppContextConfiguration.RetiredAppKeys`).
-- **The packages of an App:** a `"*, Assembly"` entry of its `Types` is a package of the App (all the types of its
-  assembly, with the packages it references); with at least one, the types of the App are the ones of its packages
-  (see `BinPathConfiguration.Packages`), and the assembly of its App project is one of them (the projection adds it).
-  An excluded package cuts the closure. Without a package, the App is a playground: every Model package that it
-  references, plus its single types.
 - **The configurable singletons of an App** (an `IConfigurableSingletonAutoService` that names its section with
   `[ConfigurableSingleton( "X" )]`: a singleton auto service that is its own configuration model) are root keys of the
   App: `"X": { ... }` is written as is in the host's `appsettings.json`, so that a value has one path, `"X:Y"`, in the
