@@ -26,7 +26,7 @@ namespace CK.Setup;
 ///   "AppContexts": {
 ///     // The Builder is "PrimaryServer/PrimaryServer.Builder", the Apps are "PrimaryServer/Auth3.Auth3.App" (and ".Host")
 ///     // and "PrimaryServer/Auth3.Jobs.App".
-///     "PrimaryServer": { "RootPath": "PrimaryServer", "SqlServer": { ... }, "Apps": [ { "Name": "$Auth3", ... }, { "Name": "$Jobs", ... } ] },
+///     "PrimaryServer": { "RootPath": "PrimaryServer", "SqlServer": { ... }, "Apps": { "$Auth3": { ... }, "$Jobs": { ... } } },
 ///     // The Builder is "Worker/Worker.Builder", its single App is "$Worker" ("Worker/Auth3.Worker.App").
 ///     "Worker": { "RootPath": "Worker", "App": { "AppIdentity": { ... } } }
 ///   },
@@ -410,8 +410,10 @@ public sealed class CentralConfiguration
         }
         else
         {
-            var array = (JsonArray)node["Apps"]!;
-            for( int i = 0; i < array.Count; ++i ) apps.Add( new CentralProjectedApp( appContext.Apps[i], (JsonObject)array[i]! ) );
+            // The Apps keyed by their name, in the order of the file (the one of appContext.Apps).
+            var keyed = (JsonObject)node["Apps"]!;
+            int i = 0;
+            foreach( var (_, a) in keyed ) apps.Add( new CentralProjectedApp( appContext.Apps[i++], (JsonObject)a! ) );
         }
         // The projects of the Apps, relative to the Builder (that knows nothing of the domain of the solution).
         foreach( var a in apps )

@@ -10,7 +10,7 @@ namespace CK.Setup;
 
 /// <summary>
 /// What the "ckonf.json" files share: the reading (comments allowed, case insensitive keys), the names, and the App or
-/// Apps of an AppContext ("App": { ... } XOR "Apps": [ { "Name": "$Party" }, ... ]).
+/// Apps of an AppContext ("App": { ... } XOR "Apps": { "$Party": { ... }, ... }).
 /// </summary>
 static class CkonfReader
 {
@@ -117,8 +117,9 @@ static class CkonfReader
     static bool IsNameChar( char c ) => char.IsAsciiLetterOrDigit( c ) || c == '_' || c == '-';
 
     /// <summary>
-    /// Reads the App ("App": { ... }, its "Name" defaults to <paramref name="defaultName"/>) or the Apps ("Apps": [ { "Name" ... } ])
-    /// of a builder. One of them is required, not both. The names are unique (case insensitive).
+    /// Reads the App ("App": { ... }, its "Name" defaults to <paramref name="defaultName"/>) or the Apps ("Apps": { "$Party": { ... } },
+    /// keyed by their name: a deployment overlay, a merge patch, changes one App) of a builder. One of them is required, not
+    /// both. The names are unique (case insensitive).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="file">The file (for the errors).</param>
@@ -136,7 +137,7 @@ static class CkonfReader
         var apps = builder["Apps"];
         if( app != null && apps != null )
         {
-            monitor.Error( $"\"{section.Path}\" in '{file}' defines \"App\" and \"Apps\": a builder has one App (\"App\": {{ ... }}) or several (\"Apps\": [ {{ \"Name\": ... }}, ... ]), not both." );
+            monitor.Error( $"\"{section.Path}\" in '{file}' defines \"App\" and \"Apps\": a builder has one App (\"App\": {{ ... }}) or several (\"Apps\": {{ \"$Party\": {{ ... }}, ... }}), not both." );
             return null;
         }
         var result = new List<(string Name, ImmutableConfigurationSection Section, JsonObject Node)>();
@@ -153,33 +154,34 @@ static class CkonfReader
             result.Add( (name, s, oApp) );
             return result;
         }
-        if( apps is not JsonArray aApps || aApps.Count == 0 )
+        if( apps is not JsonObject oApps || oApps.Count == 0 )
         {
             monitor.Error( apps == null
-                            ? $"\"{section.Path}\" in '{file}' must define its App (\"App\": {{ ... }}) or its Apps (\"Apps\": [ {{ \"Name\": ... }}, ... ])."
-                            : $"\"{section.Path}:Apps\" in '{file}' must be an array of Apps with their \"Name\" (at least one)." );
+                            ? $"\"{section.Path}\" in '{file}' must define its App (\"App\": {{ ... }}) or its Apps (\"Apps\": {{ \"$Party\": {{ ... }}, ... }})."
+                            : $"\"{section.Path}:Apps\" in '{file}' must be an object: the Apps keyed by their name (\"Apps\": {{ \"$Party\": {{ ... }}, ... }}, at least one)." );
             return null;
         }
+        // The keys are unique (case insensitive): CheckDuplicateKeys.
         bool success = true;
-        var names = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-        for( int i = 0; i < aApps.Count; ++i )
+        foreach( var (key, value) in oApps )
         {
-            if( aApps[i] is not JsonObject oApp )
+            var name = key.Trim();
+            if( value is not JsonObject oApp )
             {
-                monitor.Error( $"\"{section.Path}:Apps:{i}\" in '{file}' must be an object." );
+                monitor.Error( $"\"{section.Path}:Apps:{key}\" in '{file}' must be an object." );
                 success = false;
                 continue;
             }
-            var s = GetSection( section, $"Apps:{i}" );
-            var name = ReadName( monitor, file, s, oApp, null );
-            if( name == null )
+            if( !IsValidAppName( name ) )
             {
+                monitor.Error( $"Invalid App name '{key}' in \"{section.Path}:Apps\" of '{file}': the name of an App is its party name (\"$Jobs\"), possibly after the segments of its domain relative to the domain of the solution (\"Customers.$Acme\")." );
                 success = false;
                 continue;
             }
-            if( !names.Add( name ) )
+            var s = GetSection( section, $"Apps:{key}" );
+            if( oApp["Name"] != null )
             {
-                monitor.Error( $"Duplicate App name '{name}' in \"{section.Path}:Apps\" of '{file}' (the names are case insensitive)." );
+                monitor.Error( $"\"{s.Path}:Name\" in '{file}': an App of \"Apps\" is named by its key ('{name}'), it has no \"Name\"." );
                 success = false;
                 continue;
             }
@@ -187,14 +189,10 @@ static class CkonfReader
         }
         return success ? result : null;
 
-        static string? ReadName( IActivityMonitor monitor, NormalizedPath file, ImmutableConfigurationSection s, JsonObject o, string? defaultName )
+        static string? ReadName( IActivityMonitor monitor, NormalizedPath file, ImmutableConfigurationSection s, JsonObject o, string defaultName )
         {
             var n = o["Name"];
-            if( n == null )
-            {
-                if( defaultName == null ) monitor.Error( $"\"{s.Path}\" in '{file}' must have a \"Name\"." );
-                return defaultName;
-            }
+            if( n == null ) return defaultName;
             if( n.GetValueKind() != JsonValueKind.String || !IsValidAppName( n.GetValue<string>().Trim() ) )
             {
                 monitor.Error( $"Invalid \"{s.Path}:Name\" in '{file}': the name of an App is its party name (\"$Jobs\"), possibly after the segments of its domain relative to the domain of the solution (\"Customers.$Acme\")." );

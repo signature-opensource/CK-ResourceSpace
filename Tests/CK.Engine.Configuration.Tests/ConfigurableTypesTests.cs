@@ -303,7 +303,7 @@ public class ConfigurableTypesTests
                 "Pool": 20,
                 "$LOCK": { "ConnectionString": "Compile" }
               },
-              "Apps": [ { "Name": "$Back1" }, { "Name": "$Back2" }, { "Name": "$Back3" } ]
+              "Apps": { "$Back1": {}, "$Back2": {}, "$Back3": {} }
             }
             """, "Back1", "Back2", "Back3" );
         var app = Load( builder ).ShouldNotBeNull();
@@ -324,7 +324,7 @@ public class ConfigurableTypesTests
         back3.Configuration.TryGetSection( "Db" ).ShouldBeNull();
         back1.ConfigurableTypeKeys.ShouldBe( ["Db"] );
         back3.ConfigurableTypeKeys.ShouldBeEmpty();
-        back1.Locks.ShouldHaveSingleItem().ObjectPath.ShouldBe( "ckonf:Apps:0:Db" );
+        back1.Locks.ShouldHaveSingleItem().ObjectPath.ShouldBe( "ckonf:Apps:$Back1:Db" );
         back3.Locks.ShouldBeEmpty();
 
         // The section is read at start (the builder declares it): the lock burns the value.

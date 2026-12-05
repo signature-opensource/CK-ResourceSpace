@@ -12,7 +12,7 @@ namespace CK.Setup;
 
 /// <summary>
 /// The configuration of an AppContext, read from the "ckonf.json" of its Builder (the "{Name}.Builder" project): its App
-/// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", an array of Apps named after their party:
+/// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", the Apps keyed by their party name:
 /// "$Jobs"), and its configurable real objects (its other root keys: the external world that its Apps share). It is the future root of the
 /// engine: the engine still receives an <see cref="EngineConfiguration"/>, that this projects (a BinPath per App, named
 /// after its ".App" project, the root of an optional "CKSetup.xml" for the engine aspects that are not deduced yet).
@@ -201,7 +201,7 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// Finds the section of the App of an engine BinPath in the configuration of an AppContext (see <see cref="Configuration"/>):
-    /// <c>"App"</c> for the single App of the AppContext, otherwise the item of <c>"Apps"</c> whose BinPath has this name
+    /// <c>"App"</c> for the single App of the AppContext, otherwise the App of <c>"Apps"</c> (keyed by its name) whose BinPath has this name
     /// (see <see cref="GetBinPathName(string, string?)"/>).
     /// </summary>
     /// <param name="appContext">The configuration of the AppContext.</param>
@@ -215,9 +215,7 @@ public sealed partial class AppContextConfiguration
         if( single != null ) return single;
         foreach( var a in appContext.TryGetSection( "Apps" )?.GetChildren() ?? [] )
         {
-            var name = a["Name"]?.Trim();
-            if( !string.IsNullOrEmpty( name )
-                && GetBinPathName( name, a["AppProject"] ).Equals( binPathName, StringComparison.OrdinalIgnoreCase ) )
+            if( GetBinPathName( a.Key.Trim(), a["AppProject"] ).Equals( binPathName, StringComparison.OrdinalIgnoreCase ) )
             {
                 return a;
             }

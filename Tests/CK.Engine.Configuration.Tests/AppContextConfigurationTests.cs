@@ -39,15 +39,14 @@ public class AppContextConfigurationTests
         var builder = CreateSolution( """
             {
               // Comments are allowed.
-              "Apps": [
-                {
-                  "Name": "$Back2",
+              "Apps": {
+                "$Back2": {
                   "CompileOption": "Parse",
                   "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor", "CK.Core.IParallelLogger, CK.ActivityMonitor" ],
                   "AppIdentity": { "FullName": "Sample/$Back2" }
                 },
-                { "Name": "$Back1", "AppIdentity": { "FullName": "Sample/$Back1" } }
-              ]
+                "$Back1": { "AppIdentity": { "FullName": "Sample/$Back1" } }
+              }
             }
             """, "Back1", "Back2" );
         var root = builder.RemoveLastPart();
@@ -252,12 +251,14 @@ public class AppContextConfigurationTests
     [TestCase( """{ "App": { "Name": "$Back", "HostProject": "../../Outside.Host" } }""", "leaves the solution's folder" )]
     [TestCase( """{ "App": { "Name": "$Missing" } }""", "doesn't exist (by convention: 'Missing.App'" )]
     [TestCase( """{ "App": {} }""", "doesn't exist (by convention: 'Backs.App'" )]
-    [TestCase( """{ "Apps": [ { "Name": "$Back" }, { "Name": "$back" } ] }""", "Duplicate App name '$back'" )]
-    [TestCase( """{ "Apps": [ { "Name": "$Back" }, {} ] }""", "\"ckonf:Apps:1\" in" )]
-    [TestCase( """{ "Apps": { "Back": {} } }""", "must be an array of Apps" )]
-    [TestCase( """{ "Apps": [] }""", "at least one" )]
+    [TestCase( """{ "Apps": { "$Back": {}, "$back": {} } }""", "Duplicate key 'Apps:$back'" )]
+    [TestCase( """{ "Apps": { "$Back": {}, "$Other": 1 } }""", "\"ckonf:Apps:$Other\" in" )]
+    [TestCase( """{ "Apps": { "Back": {} } }""", "Invalid App name 'Back'" )]
+    [TestCase( """{ "Apps": { "$Back": { "Name": "$Back" } } }""", "it has no \"Name\"" )]
+    [TestCase( """{ "Apps": [ {} ] }""", "must be an object: the Apps keyed by their name" )]
+    [TestCase( """{ "Apps": {} }""", "at least one" )]
     [TestCase( """{ }""", "must define its App" )]
-    [TestCase( """{ "App": { "Name": "$Back" }, "Apps": [ { "Name": "$Back" } ] }""", "not both" )]
+    [TestCase( """{ "App": { "Name": "$Back" }, "Apps": { "$Back": {} } }""", "not both" )]
     [TestCase( """{ "App": { "Name": "" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "Back" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "$Back", "name": "Back" } }""", "Duplicate key 'App:name'" )]
@@ -374,10 +375,10 @@ public class AppContextConfigurationTests
     {
         var builder = CreateSolution( """
             {
-              "Apps": [
-                { "Name": "$Back2", "AppIdentity": { "FullName": "Sample/$Back2" } },
-                { "Name": "$Back1", "AppProject": "../Other/Renamed.App", "AppIdentity": { "FullName": "Sample/$Back1" } }
-              ]
+              "Apps": {
+                "$Back2": { "AppIdentity": { "FullName": "Sample/$Back2" } },
+                "$Back1": { "AppProject": "../Other/Renamed.App", "AppIdentity": { "FullName": "Sample/$Back1" } }
+              }
             }
             """, "Back1", "Back2" );
         Directory.CreateDirectory( builder.RemoveLastPart().Combine( "Other/Renamed.App" ) );
@@ -418,9 +419,9 @@ public class AppContextConfigurationTests
     {
         var builder = CreateSolution( """
             {
-              "Apps": [
-                { "Name": "$Back1", "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ], "ExcludedTypes": [ "*, CK.DB.Zone" ] }
-              ]
+              "Apps": {
+                "$Back1": { "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ], "ExcludedTypes": [ "*, CK.DB.Zone" ] }
+              }
             }
             """, "Back1" );
         Load( builder, out var engine ).ShouldNotBeNull();

@@ -28,23 +28,23 @@ with the configuration of its host, and its configurable real objects. An AppCon
 }
 ```
 
-An AppContext of several Apps (they share its real objects: one database) lists them, each one with its name:
+An AppContext of several Apps (they share its real objects: one database) keys them by their name:
 
 ```jsonc
 {
   "SqlServer": { ... },
-  "Apps": [
-    {
-      "Name": "$Back1",
+  "Apps": {
+    "$Back1": {
       "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ],
       "AppIdentity": { "FullName": "Sample/MultiBinPath/$Back1/#Dev" }
     },
-    { "Name": "$Back2", ... }
-  ]
+    "$Back2": { ... }
+  }
 }
 ```
 
-- **`"App"` XOR `"Apps"`:** one of them, not both. The names are unique (case insensitive).
+- **`"App"` XOR `"Apps"`:** one of them, not both. The names are unique (case insensitive). An App of `"Apps"` has no
+  `"Name"` (its key is its name): a deployment overlay, a merge patch, changes one App and keeps the others.
 - **The name of an App is its party name:** `"$Back1"`, possibly after the segments of its domain relative to the domain
   of the solution (`"Customers.$Acme"`). The single App is, by default, the AppContext name with a `$` before its last segment
   (`"Worker"` has the App `"$Worker"`, `"CK.Ng.Admin.Sample"` the App `"CK.Ng.Admin.$Sample"`: its projects are
@@ -116,7 +116,7 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   but no BinPath.
 - **The engine receives it:** `AppContextConfiguration.Configuration` is the root section of the `ckonf.json` as the
   Builder read it (its `"$LOCK"` removed), given to the engine run. Each App of the run finds its section in it by the
-  name of its BinPath (`AppContextConfiguration.FindAppSection`): `"App"` for the single App, otherwise the item of
+  name of its BinPath (`AppContextConfiguration.FindAppSection`): `"App"` for the single App, otherwise the App of
   `"Apps"` whose `.App` project names the BinPath (`AppContextConfiguration.GetBinPathName`).
 
 ## The central configuration
@@ -140,7 +140,7 @@ the projection.
     "PrimaryServer": {
       "RootPath": "PrimaryServer",
       "SqlServer": { ... },
-      "Apps": [ { "Name": "$Auth3", "AppIdentity": { ... } }, { "Name": "$Jobs", "AppIdentity": { ... } } ]
+      "Apps": { "$Auth3": { "AppIdentity": { ... } }, "$Jobs": { "AppIdentity": { ... } } }
     },
     // The Builder "Front/Front.Builder"; its single App "$Front" is "Front/Auth3.Front.App".
     "Front": { "RootPath": "Front", "App": { "AppIdentity": { ... } } }

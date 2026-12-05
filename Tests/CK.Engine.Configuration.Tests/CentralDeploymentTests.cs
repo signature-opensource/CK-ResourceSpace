@@ -323,6 +323,27 @@ public class CentralDeploymentTests
                          .ShouldBe( """{"a":"z","c":{"d":"e","h":[{"i":1}]},"arr":[3]}""" );
     }
 
+    [Test]
+    public void a_deployment_overrides_one_App_of_an_AppContext_with_several_Apps()
+    {
+        // "Apps" is keyed by the App names: the overlay (a merge patch) changes one App, the other one is kept.
+        var central = Create( """
+                              {
+                                "Domain": "Sample",
+                                "AppContexts": {
+                                  "Backs": { "Apps": { "$Back1": { "Urls": "http://localhost:5401", "Console": true }, "$Back2": { "Urls": "http://localhost:5402" } } }
+                                }
+                              }
+                              """,
+                              ("#Production", """{ "AppContexts": { "Backs": { "Apps": { "$back1": { "Urls": "https://back1.example.com" } } } } }""") );
+        var production = Load( central ).Single();
+        var apps = production.Configuration.AppContexts.Single().Apps;
+        apps.Select( a => a.Name ).ShouldBe( ["$Back1", "$Back2"] );
+        apps[0].Configuration["Urls"].ShouldBe( "https://back1.example.com" );
+        apps[0].Configuration["Console"].ShouldBe( "True" );
+        apps[1].Configuration["Urls"].ShouldBe( "http://localhost:5402" );
+    }
+
     const string _twoAppContexts = """
         {
           "Domain": "Sample/Auth3",

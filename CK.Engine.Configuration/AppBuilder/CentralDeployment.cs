@@ -500,7 +500,7 @@ public sealed class CentralDeployment
 
     /// <summary>
     /// Applies a JSON Merge Patch (RFC 7396, the keys are case insensitive): an object merges, <c>null</c> removes, any
-    /// other value (an array included) replaces.
+    /// other value (an array included) replaces. An overridden property keeps its place.
     /// </summary>
     /// <param name="target">The target (it is modified when it is an object and the patch is an object).</param>
     /// <param name="patch">The patch.</param>
@@ -517,13 +517,16 @@ public sealed class CentralDeployment
                 if( existingKey != null ) t.Remove( existingKey );
                 continue;
             }
-            JsonNode? current = null;
-            if( existingKey != null )
+            if( existingKey == null )
             {
-                current = t[existingKey];
-                t.Remove( existingKey );
+                t[key] = MergePatch( null, value );
+                continue;
             }
-            t[existingKey ?? key] = MergePatch( current, value );
+            // An overridden property keeps its place (the order of the Apps of "Apps" is the one of the file).
+            int index = t.IndexOf( existingKey );
+            var current = t[existingKey];
+            t.RemoveAt( index );
+            t.Insert( index, existingKey, MergePatch( current, value ) );
         }
         return t;
     }
