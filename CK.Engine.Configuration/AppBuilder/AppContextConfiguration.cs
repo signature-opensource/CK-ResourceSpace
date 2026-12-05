@@ -62,11 +62,7 @@ public sealed partial class AppContextConfiguration
             if( appNode[key] is not JsonNode n ) continue;
             if( first ) b.Append( nl );
             first = false;
-            // A single type with its kind ({ "Name", "Kind" }) is written "Name (Kind)".
-            static string Item( JsonNode? i ) => i is JsonObject o
-                                                    ? (o["Kind"] is JsonNode k ? $"{o["Name"]} ({k})" : o["Name"]?.ToString() ?? "")
-                                                    : i?.ToString() ?? "";
-            var items = n is JsonArray array ? array.Select( Item ).ToList() : [Item( n )];
+            var items = n is JsonArray array ? array.Select( i => i?.ToString() ?? "" ).ToList() : [n.ToString()];
             b.Append( "- " ).Append( key ).Append( ": " )
              .Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( nl );
         }
@@ -445,11 +441,13 @@ public sealed partial class AppContextConfiguration
             var xTypes = new XElement( EngineConfiguration.xTypes );
             foreach( var t in types.GetChildren() )
             {
-                // A type is its assembly qualified name, or { "Name": "...", "Kind": "..." }.
-                var typeName = t.Value ?? t["Name"];
+                // A type is its assembly qualified name. Its kind is not configured: a type of the stack declares it
+                // (the attributes and interfaces of CK.Abstractions), an adapter package declares the one of an
+                // external type ([assembly: AddType( typeof( X ), kind )]).
+                var typeName = t.Value;
                 if( string.IsNullOrWhiteSpace( typeName ) )
                 {
-                    monitor.Error( $"Invalid \"{t.Path}\": a type is its assembly qualified name, or {{ \"Name\": \"...\", \"Kind\": \"...\" }}." );
+                    monitor.Error( $"Invalid \"{t.Path}\": a type is its assembly qualified name. The kind of an external type is declared by an adapter package ([assembly: AddType( typeof( X ), kind )]), not by the configuration." );
                     return null;
                 }
                 // The packages of an App are the heads of its App project (its references): "Types" has single types only.
@@ -463,8 +461,7 @@ public sealed partial class AppContextConfiguration
                     monitor.Error( $"Invalid \"{t.Path}\": '{typeName}' is a package. The packages of an App are the references of its App project (its PackageReference '{package}'): its \"Types\" has single types only." );
                     return null;
                 }
-                var kind = t.Value == null ? t["Kind"] : null;
-                xTypes.Add( new XElement( EngineConfiguration.xType, kind != null ? new XAttribute( EngineConfiguration.xKind, kind ) : null, typeName ) );
+                xTypes.Add( new XElement( EngineConfiguration.xType, typeName ) );
             }
             x.Add( xTypes );
         }

@@ -43,8 +43,7 @@ public class AppContextConfigurationTests
                 {
                   "Name": "$Back2",
                   "CompileOption": "Parse",
-                  "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
-                             { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
+                  "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor", "CK.Core.IParallelLogger, CK.ActivityMonitor" ],
                   "AppIdentity": { "FullName": "Sample/$Back2" }
                 },
                 { "Name": "$Back1", "AppIdentity": { "FullName": "Sample/$Back1" } }
@@ -70,15 +69,16 @@ public class AppContextConfigurationTests
         back2.BinPathConfiguration.DiscoverAssembliesFromPath.ShouldBeTrue();
         back2.BinPathConfiguration.Assemblies.ShouldBeEmpty();
         app.Apps[0].BinPathConfiguration.DiscoverAssembliesFromPath.ShouldBeTrue();
-        back2.BinPathConfiguration.Types.Count.ShouldBe( 2 );
-        back2.BinPathConfiguration.Types.Single( t => t.Type == typeof( IParallelLogger ) ).Kind
-             .ShouldBe( ConfigurableAutoServiceKind.IsContainerConfiguredService | ConfigurableAutoServiceKind.IsScoped );
+        // The kind of a type is never configured: a single type only ensures that it is registered.
+        back2.BinPathConfiguration.Types.Select( t => (t.Type, t.Kind) )
+             .ShouldBe( [(typeof( IActivityMonitor ), ConfigurableAutoServiceKind.None), (typeof( IParallelLogger ), ConfigurableAutoServiceKind.None)],
+                        ignoreOrder: true );
         back2.Configuration["AppIdentity:FullName"].ShouldBe( "Sample/$Back2" );
 
-        // The architecture writes a single type with its kind on one line.
+        // The architecture writes the single types on one line.
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
         File.ReadAllText( back2.HostProjectPath.AppendPart( AppContextConfiguration.ArchitectureFileName ) )
-            .ShouldContain( "- Types: `CK.Core.IActivityMonitor, CK.ActivityMonitor`, `CK.Core.IParallelLogger, CK.ActivityMonitor (IsContainerConfiguredService|IsScoped)`" );
+            .ShouldContain( "- Types: `CK.Core.IActivityMonitor, CK.ActivityMonitor`, `CK.Core.IParallelLogger, CK.ActivityMonitor`" );
     }
 
     [Test]
@@ -441,6 +441,20 @@ public class AppContextConfigurationTests
         {
             Load( builder, out var engine ).ShouldBeNull();
             texts.ShouldContain( t => t.Contains( message ), $"Expected: {message}" );
+        }
+    }
+
+    [Test]
+    public void the_kind_of_a_type_is_not_configured()
+    {
+        // The kind of an external type is declared by an adapter package ([assembly: AddType( typeof( X ), kind )]).
+        var builder = CreateSolution( """
+            { "App": { "Name": "$Back", "Types": [ { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsScoped" } ] } }
+            """, "Back" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            Load( builder, out var engine ).ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( "Invalid \"ckonf:App:Types:0\": a type is its assembly qualified name. The kind of an external type is declared by an adapter package" ) );
         }
     }
 }

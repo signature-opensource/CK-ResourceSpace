@@ -36,8 +36,7 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   "Apps": [
     {
       "Name": "$Back1",
-      "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
-                 { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
+      "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ],
       "AppIdentity": { "FullName": "Sample/MultiBinPath/$Back1/#Dev" }
     },
     { "Name": "$Back2", ... }
@@ -55,9 +54,8 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   "../Back1.Host" project (its host, the `ProjectPath` of its engine BinPath). `"AppProject"` and `"HostProject"`
   (relative to the `ckonf.json` folder) depart from this convention: the projection of a central configuration always
   writes them. A path that leaves the solution's folder is an error.
-- **The compile time keys of an App:** `Name`, `Types` (a package `"*, Assembly"`, an assembly qualified name, or
-  `{ "Name", "Kind" }`), `ExcludedTypes` (a package or a type), `CompileOption`, `GenerateSourceFiles`, `AppProject`
-  and `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the
+- **The compile time keys of an App:** `Name`, `Types` (single types: their assembly qualified names), `ExcludedTypes`
+  (a package or a type), `CompileOption`, `GenerateSourceFiles`, `AppProject` and `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the
   structural keys of an App (`AppContextConfiguration.AppStructuralKeys`). The other keys are the configuration of the
   host.
 - **The packages of an App are the references of its App project:** its `PackageReference`s and `ProjectReference`s
