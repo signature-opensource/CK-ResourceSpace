@@ -248,7 +248,7 @@ public sealed class PackageSelection<T> where T : class
         }
         foreach( var r in _excludedRoots )
         {
-            monitor.Warn( $"BinPath '{binPathName}' excludes the package '*, {_name( r )}' that is one of its roots (nothing else in it brings it): remove its reference (the PackageReference of the App project) rather than excluding it." );
+            monitor.Warn( $"BinPath '{binPathName}' excludes the package '*, {_name( r )}' that is one of its roots (nothing else in it brings it): remove its reference from the App project rather than excluding it." );
         }
         if( _unreached.Count > 0 )
         {
