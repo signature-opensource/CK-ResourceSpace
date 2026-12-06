@@ -55,7 +55,8 @@ types (`BinPathConfiguration.Packages`, the roots) and in its excluded types (`B
   package cuts the closure, its types leave with the packages that only it brings (`Cut`); a package that a kept one
   also brings stays. A root reaches only its own closure.
 - **The problems** (`PackageSelection<T>.LogProblems`): a written package that is not a Model of the BinPath is an error
-  (its PackageReference is missing); an exclusion that matches nothing is a warning; with written roots, the Models of
+  (its PackageReference is missing); an exclusion that matches nothing is a warning, and so is an excluded root
+  (`ExcludedRoots`: a head that nothing else brings, whose reference should be removed instead); with written roots, the Models of
   the BinPath that no root reaches are out of the set, a warning (`Unreached`: a reference that no package selects).
 
 `PackageSelection<T>.Keeps` is true for an assembly that is not a Model of the BinPath (a type that a package adds with

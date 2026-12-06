@@ -87,6 +87,24 @@ public class PackageSelectionTests
     }
 
     [Test]
+    public void excluding_a_root_is_a_warning()
+    {
+        // UserManagement is a head of the BinPath (nothing else brings it): excluding it is removing its reference, with
+        // the reference left in the App project. Zone is brought by UserManagement: excluding it is not a warning.
+        var (_, _, user, mail) = Graph();
+        var s = Select( [user, mail], [], ["CK.DB.UserManagement", "CK.DB.Zone"] );
+        s.ExcludedRoots.ShouldBe( [user] );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            s.LogProblems( TestHelper.Monitor, "Back" ).ShouldBeTrue();
+            texts.ShouldContain( t => t.Contains( "excludes the package '*, CK.DB.UserManagement' that is one of its roots" ) );
+            texts.ShouldNotContain( t => t.Contains( "'*, CK.DB.Zone' that is one of its roots" ) );
+        }
+        // A written root that is excluded too.
+        Select( [user, mail], ["CK.Mail"], ["CK.Mail"] ).ExcludedRoots.ShouldBe( [mail] );
+    }
+
+    [Test]
     public void a_direct_reference_survives_the_exclusion_of_a_package_that_also_brings_it()
     {
         // UserManagement references Actor directly and through Zone: excluding Zone keeps Actor.

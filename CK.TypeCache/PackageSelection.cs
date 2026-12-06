@@ -62,6 +62,7 @@ public sealed class PackageSelection<T> where T : class
     readonly IReadOnlyList<T> _unreached;
     readonly IReadOnlyList<string> _unknownPackages;
     readonly IReadOnlyList<string> _unmatchedExclusions;
+    readonly IReadOnlyList<T> _excludedRoots;
 
     PackageSelection( Func<T, string> name,
                       IReadOnlySet<T> models,
@@ -69,7 +70,8 @@ public sealed class PackageSelection<T> where T : class
                       IReadOnlySet<T> cut,
                       IReadOnlyList<T> unreached,
                       IReadOnlyList<string> unknownPackages,
-                      IReadOnlyList<string> unmatchedExclusions )
+                      IReadOnlyList<string> unmatchedExclusions,
+                      IReadOnlyList<T> excludedRoots )
     {
         _name = name;
         _models = models;
@@ -78,6 +80,7 @@ public sealed class PackageSelection<T> where T : class
         _unreached = unreached;
         _unknownPackages = unknownPackages;
         _unmatchedExclusions = unmatchedExclusions;
+        _excludedRoots = excludedRoots;
     }
 
     /// <summary>
@@ -110,6 +113,12 @@ public sealed class PackageSelection<T> where T : class
     /// Gets the excluded packages that are not in the closure of the roots: they match nothing.
     /// </summary>
     public IReadOnlyList<string> UnmatchedExclusions => _unmatchedExclusions;
+
+    /// <summary>
+    /// Gets the excluded packages that are roots, ordered by name: a head of the BinPath (nothing else in it brings it) or
+    /// a written package. Excluding it is removing its reference while the reference stays: a warning.
+    /// </summary>
+    public IReadOnlyList<T> ExcludedRoots => _excludedRoots;
 
     /// <summary>
     /// Gets whether the types of an assembly are in the set as far as the packages are concerned: it is kept, or it is
@@ -185,7 +194,8 @@ public sealed class PackageSelection<T> where T : class
             unreached.AddRange( outside.Where( m => !outside.Any( o => o != m && closure( o ).Contains( m ) ) )
                                        .OrderBy( name, StringComparer.OrdinalIgnoreCase ) );
         }
-        return new PackageSelection<T>( name, models, kept, cut, unreached, unknown, unmatched );
+        var excludedRoots = roots.Where( excluded.Contains ).Distinct().OrderBy( name, StringComparer.OrdinalIgnoreCase ).ToList();
+        return new PackageSelection<T>( name, models, kept, cut, unreached, unknown, unmatched, excludedRoots );
 
         // The packages that the roots reach, never entering an excluded one. A root reaches only its own closure: a
         // [RemoveModel] of a root removes an indirect reference.
@@ -221,7 +231,7 @@ public sealed class PackageSelection<T> where T : class
 
     /// <summary>
     /// Logs the problems of this selection: an error for an unknown package, a warning for an exclusion that matches
-    /// nothing and for the packages that no root reaches.
+    /// nothing, for an excluded root and for the packages that no root reaches.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="binPathName">The name of the BinPath.</param>
@@ -235,6 +245,10 @@ public sealed class PackageSelection<T> where T : class
         foreach( var p in _unmatchedExclusions )
         {
             monitor.Warn( $"BinPath '{binPathName}' excludes the package '*, {p}' but no package of the BinPath brings it: the exclusion matches nothing, remove it." );
+        }
+        foreach( var r in _excludedRoots )
+        {
+            monitor.Warn( $"BinPath '{binPathName}' excludes the package '*, {_name( r )}' that is one of its roots (nothing else in it brings it): remove its reference (the PackageReference of the App project) rather than excluding it." );
         }
         if( _unreached.Count > 0 )
         {

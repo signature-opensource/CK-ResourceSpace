@@ -61,7 +61,8 @@ An AppContext of several Apps (they share its real objects: one database) keys t
 - **The packages of an App are the references of its App project:** its `PackageReference`s and `ProjectReference`s
   are its heads, the packages that they bring (their NuGet dependencies) are in too. The engine BinPath of the App
   discovers its folder: its set is every Model assembly there, minus its `"ExcludedTypes"` (a package `"*, Assembly"`
-  cuts the Models that only it brings, or a single type), plus the single types of its `"Types"`. A package
+  cuts the Models that only it brings, or a single type), plus the single types of its `"Types"`. Excluding a head
+  that nothing else brings is a warning: remove its reference instead. A package
   (`"*, Assembly"`) in the `"Types"` of an App is an error: it is a reference of its App project. `"Assemblies"` and
   `"DiscoverAssembliesFromPath"`, the keys of a "CKSetup.xml" BinPath, are an error in an App
   (`AppContextConfiguration.RetiredAppKeys`).
