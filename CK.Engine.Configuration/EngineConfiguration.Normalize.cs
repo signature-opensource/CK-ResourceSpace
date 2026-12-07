@@ -501,6 +501,17 @@ public sealed partial class EngineConfiguration
                     monitor.Info( $"BinPath '{b.Name}' contains no Assemblies and no Types: setting DiscoverAssembliesFromPath to true." );
                     b.DiscoverAssembliesFromPath = true;
                 }
+                else if( b.Assemblies.Count == 0 && b.Packages.Count > 0 )
+                {
+                    // The packages select among the assemblies of the BinPath: its references are their source.
+                    monitor.Info( $"BinPath '{b.Name}' selects packages and has no Assemblies: setting DiscoverAssembliesFromPath to true." );
+                    b.DiscoverAssembliesFromPath = true;
+                }
+                foreach( var p in b.Packages.Where( b.ExcludedPackages.Contains ) )
+                {
+                    monitor.Error( $"BinPath '{b.Name}' both adds and excludes the package '*, {p}': remove it from the Types instead." );
+                    success = false;
+                }
 
                 // Cleanup Assemblies.
                 foreach( var a in c.ExcludedAssemblies )

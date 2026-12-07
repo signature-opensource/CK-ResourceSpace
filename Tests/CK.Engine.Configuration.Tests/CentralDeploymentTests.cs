@@ -123,6 +123,20 @@ public class CentralDeploymentTests
     }
 
     [Test]
+    public void a_deployment_has_no_development_default()
+    {
+        var central = Create( _central.Replace( "\"Demo\": { \"Password\": \"pass\" }",
+                                                "\"Demo\": { \"Password\": { \"$SECRET\": \"Demo:Password\", \"$DEV_DEFAULT\": \"pass\" } }" ),
+                              ("#Production", """{ "AppContexts": { "Front": { "App": { "Demo": { "Password": { "$SECRET": "Demo:Password" } } } } } }""") );
+        central.AppContexts.Single().Configuration["App:Demo:Password:$DEV_DEFAULT"].ShouldBe( "pass" );
+        var production = Load( central ).Single();
+        production.Merged.ToJsonString().ShouldNotContain( "$DEV_DEFAULT" );
+        production.Configuration.Configuration["AppContexts:Front:App:Demo:Password:$SECRET"].ShouldBe( "Demo:Password" );
+        production.WriteMergedFile( TestHelper.Monitor, central ).ShouldBeTrue();
+        File.ReadAllText( production.Folder.AppendPart( CentralDeployment.MergedFileName ) ).ShouldNotContain( "$DEV_DEFAULT" );
+    }
+
+    [Test]
     public void the_values_per_deployment_are_written_by_the_deployment_itself()
     {
         var central = Create( _central,
@@ -222,14 +236,17 @@ public class CentralDeploymentTests
             {
               "Defaults": { "App": { "Port": 1 } },
               "AppContexts": { "B": { "App": { "Local": { "Urls": "x", "Other": [ 1, 2 ] } } } },
-              "Demo": { "A": 1, "B": 2 }
+              "Demo": { "A": 1, "B": 2 },
+              "Db": { "Cs": { "$SECRET": "Db", "$DEV_DEFAULT": "Integrated Security=True" } }
             }
             """ )!;
-        var overlay = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse( """{ "AppContexts": { "B": { "App": { "Local": { "Other": [ 3 ] } } } }, "Demo": { "A": 3 } }""" )!;
+        // The development default of a handle is not a value of a deployment: writing the handle is enough.
+        var overlay = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse( """{ "AppContexts": { "B": { "App": { "Local": { "Other": [ 3 ] } } } }, "Demo": { "A": 3 }, "Db": { "Cs": { "$SECRET": "Prod:Db" } } }""" )!;
         var inherited = CentralDeployment.FindInheritedValues( merged,
                                                                overlay,
                                                                [
                                                                    new PerDeploymentPattern( "", "Demo", "marker" ),
+                                                                   new PerDeploymentPattern( "", "Db:Cs", "secret" ),
                                                                    new PerDeploymentPattern( "AppContexts:B:App", "Local:*", "app", IsApp: true ),
                                                                    new PerDeploymentPattern( "AppContexts:B:App", "Port", "port", IsApp: true ),
                                                                    new PerDeploymentPattern( "", "Demo:B", "again" ),
@@ -304,6 +321,27 @@ public class CentralDeploymentTests
         var patch = System.Text.Json.Nodes.JsonNode.Parse( """{ "A": "z", "c": { "f": null, "h": [ { "i": 1 } ] }, "arr": [3] }""" );
         CentralDeployment.MergePatch( target, patch )!.ToJsonString()
                          .ShouldBe( """{"a":"z","c":{"d":"e","h":[{"i":1}]},"arr":[3]}""" );
+    }
+
+    [Test]
+    public void a_deployment_overrides_one_App_of_an_AppContext_with_several_Apps()
+    {
+        // "Apps" is keyed by the App names: the overlay (a merge patch) changes one App, the other one is kept.
+        var central = Create( """
+                              {
+                                "Domain": "Sample",
+                                "AppContexts": {
+                                  "Backs": { "Apps": { "$Back1": { "Urls": "http://localhost:5401", "Console": true }, "$Back2": { "Urls": "http://localhost:5402" } } }
+                                }
+                              }
+                              """,
+                              ("#Production", """{ "AppContexts": { "Backs": { "Apps": { "$back1": { "Urls": "https://back1.example.com" } } } } }""") );
+        var production = Load( central ).Single();
+        var apps = production.Configuration.AppContexts.Single().Apps;
+        apps.Select( a => a.Name ).ShouldBe( ["$Back1", "$Back2"] );
+        apps[0].Configuration["Urls"].ShouldBe( "https://back1.example.com" );
+        apps[0].Configuration["Console"].ShouldBe( "True" );
+        apps[1].Configuration["Urls"].ShouldBe( "http://localhost:5402" );
     }
 
     const string _twoAppContexts = """

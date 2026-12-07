@@ -83,8 +83,8 @@ public sealed partial class AppContextConfiguration
         readonly BuildSecrets _secrets;
         bool _success;
 
-        // A handle: its key ("$SECRET" or "$SECRET?") and the name of the secret.
-        readonly record struct SecretHandle( string Key, string Name )
+        // A handle: its key ("$SECRET" or "$SECRET?"), the name of the secret and its development default ("$DEV_DEFAULT").
+        readonly record struct SecretHandle( string Key, string Name, string? DevDefault )
         {
             public override string ToString() => Name;
         }
@@ -358,7 +358,7 @@ public sealed partial class AppContextConfiguration
                 if( l.Handle is SecretHandle h )
                 {
                     _app.AddBurntHandle( $"{path}:{h.Key}" );
-                    if( _secrets.TryResolve( _monitor, path, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, out var secret, ref _success ) )
+                    if( _secrets.TryResolve( _monitor, path, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, h.DevDefault, out var secret, ref _success ) )
                     {
                         b.CompiledValues[path] = secret;
                     }
@@ -378,16 +378,18 @@ public sealed partial class AppContextConfiguration
         {
             if( s.Value != null )
             {
-                // A handle: the secret is resolved, its value is burnt at the path of the value.
+                // A handle: the secret is resolved, its value is burnt at the path of the value. Its development default
+                // is not a value.
                 if( ConfigurationSecret.IsHandlePath( path, out var valuePath, out var isOptional ) )
                 {
                     _app.AddBurntHandle( path );
-                    if( _secrets.TryResolve( _monitor, valuePath, s.Value, isOptional, out var secret, ref _success ) )
+                    var devDefault = Value( Combine( valuePath, ConfigurationSecret.DevDefaultKey ) );
+                    if( _secrets.TryResolve( _monitor, valuePath, s.Value, isOptional, devDefault, out var secret, ref _success ) )
                     {
                         b.CompiledValues[valuePath] = secret;
                     }
                 }
-                else b.CompiledValues[path] = s.Value;
+                else if( !ConfigurationSecret.IsDevDefaultPath( path, out _ ) ) b.CompiledValues[path] = s.Value;
             }
             foreach( var c in s.GetChildren() ) BurnLeaves( b, Combine( path, c.Key ), c );
         }
@@ -411,8 +413,9 @@ public sealed partial class AppContextConfiguration
 
         SecretHandle? Handle( string path )
         {
-            if( _root.TryGetSection( $"{path}:{ConfigurationSecret.HandleKey}" )?.Value is string name ) return new SecretHandle( ConfigurationSecret.HandleKey, name );
-            if( _root.TryGetSection( $"{path}:{ConfigurationSecret.OptionalHandleKey}" )?.Value is string optional ) return new SecretHandle( ConfigurationSecret.OptionalHandleKey, optional );
+            var devDefault = Value( $"{path}:{ConfigurationSecret.DevDefaultKey}" );
+            if( _root.TryGetSection( $"{path}:{ConfigurationSecret.HandleKey}" )?.Value is string name ) return new SecretHandle( ConfigurationSecret.HandleKey, name, devDefault );
+            if( _root.TryGetSection( $"{path}:{ConfigurationSecret.OptionalHandleKey}" )?.Value is string optional ) return new SecretHandle( ConfigurationSecret.OptionalHandleKey, optional, devDefault );
             return null;
         }
 
@@ -423,8 +426,11 @@ public sealed partial class AppContextConfiguration
             foreach( var c in s.GetChildren() )
             {
                 var path = Combine( prefix, c.Key );
-                // A handle ({ "$SECRET": "<Name>" }) is the value of its section.
-                if( c.Value != null ) yield return ConfigurationSecret.IsHandlePath( path, out var valuePath ) ? (valuePath, c.Value) : (path, c.Value);
+                // A handle ({ "$SECRET": "<Name>" }) is the value of its section, its development default is not a value.
+                if( c.Value != null && !ConfigurationSecret.IsDevDefaultKey( c.Key ) )
+                {
+                    yield return ConfigurationSecret.IsHandlePath( path, out var valuePath ) ? (valuePath, c.Value) : (path, c.Value);
+                }
                 foreach( var l in Leaves( c, path ) ) yield return l;
             }
         }

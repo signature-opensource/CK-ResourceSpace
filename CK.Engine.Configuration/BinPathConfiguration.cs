@@ -16,6 +16,8 @@ public sealed partial class BinPathConfiguration
     readonly HashSet<string> _assemblies;
     readonly TypeConfigurationSet _types;
     readonly HashSet<Type> _excludedTypes;
+    readonly HashSet<string> _packages;
+    readonly HashSet<string> _excludedPackages;
     readonly Dictionary<string, TypeSetConfiguration> _typeSets;
     EngineConfiguration? _owner;
     string _name;
@@ -35,6 +37,8 @@ public sealed partial class BinPathConfiguration
         GenerateSourceFiles = true;
         _assemblies = new HashSet<string>();
         _excludedTypes = new HashSet<Type>();
+        _packages = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        _excludedPackages = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _aspects = new Dictionary<string, BinPathAspectConfiguration>();
         _name = EngineConfiguration.DefaultBinPathName;
         _types = new TypeConfigurationSet();
@@ -133,6 +137,26 @@ public sealed partial class BinPathConfiguration
     /// </para>
     /// </summary>
     public HashSet<Type> ExcludedTypes => _excludedTypes;
+
+    /// <summary>
+    /// Gets the packages (the names of their assemblies) that are the roots of this BinPath: written <c>"*, Assembly"</c>
+    /// in its types. When at least one is written, the types of this BinPath are restricted to the ones of the packages
+    /// of their closure (the Models that they reference), plus the single <see cref="Types"/>. When none is written,
+    /// every Model of the BinPath is in. The App of a <c>ckonf.json</c> writes none: its packages are the references of
+    /// its App project.
+    /// <para>
+    /// The assemblies still come from the BinPath (<see cref="DiscoverAssembliesFromPath"/> or <see cref="Assemblies"/>):
+    /// a package that is not among them is an error.
+    /// </para>
+    /// </summary>
+    public HashSet<string> Packages => _packages;
+
+    /// <summary>
+    /// Gets the excluded packages (the names of their assemblies): written <c>"*, Assembly"</c> in the excluded types. The
+    /// closure stops there: the types of an excluded package leave with the packages that only it brings (a package that
+    /// a kept one also brings stays). A package can't be both in <see cref="Packages"/> and excluded.
+    /// </summary>
+    public HashSet<string> ExcludedPackages => _excludedPackages;
 
     /// <summary>
     /// Gets the named sets of types of this BinPath: subsets of its types (see <see cref="TypeSetConfiguration"/>).

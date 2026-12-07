@@ -39,17 +39,14 @@ public class AppContextConfigurationTests
         var builder = CreateSolution( """
             {
               // Comments are allowed.
-              "Apps": [
-                {
-                  "Name": "$Back2",
+              "Apps": {
+                "$Back2": {
                   "CompileOption": "Parse",
-                  "DiscoverAssembliesFromPath": true,
-                  "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
-                             { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
+                  "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor", "CK.Core.IParallelLogger, CK.ActivityMonitor" ],
                   "AppIdentity": { "FullName": "Sample/$Back2" }
                 },
-                { "Name": "$Back1", "AppIdentity": { "FullName": "Sample/$Back1" } }
-              ]
+                "$Back1": { "AppIdentity": { "FullName": "Sample/$Back1" } }
+              }
             }
             """, "Back1", "Back2" );
         var root = builder.RemoveLastPart();
@@ -67,11 +64,20 @@ public class AppContextConfigurationTests
         back2.BinPathConfiguration.Path.ShouldBe( root.AppendPart( "Back2.App" ).Combine( "bin/Debug/net10.0" ) );
         back2.BinPathConfiguration.ProjectPath.ShouldBe( root.AppendPart( "Back2.Host" ) );
         back2.BinPathConfiguration.CompileOption.ShouldBe( CompileOption.Parse );
+        // An App always discovers its folder: single types without a package add to the playground.
         back2.BinPathConfiguration.DiscoverAssembliesFromPath.ShouldBeTrue();
-        back2.BinPathConfiguration.Types.Count.ShouldBe( 2 );
-        back2.BinPathConfiguration.Types.Single( t => t.Type == typeof( IParallelLogger ) ).Kind
-             .ShouldBe( ConfigurableAutoServiceKind.IsContainerConfiguredService | ConfigurableAutoServiceKind.IsScoped );
+        back2.BinPathConfiguration.Assemblies.ShouldBeEmpty();
+        app.Apps[0].BinPathConfiguration.DiscoverAssembliesFromPath.ShouldBeTrue();
+        // The kind of a type is never configured: a single type only ensures that it is registered.
+        back2.BinPathConfiguration.Types.Select( t => (t.Type, t.Kind) )
+             .ShouldBe( [(typeof( IActivityMonitor ), ConfigurableAutoServiceKind.None), (typeof( IParallelLogger ), ConfigurableAutoServiceKind.None)],
+                        ignoreOrder: true );
         back2.Configuration["AppIdentity:FullName"].ShouldBe( "Sample/$Back2" );
+
+        // The architecture writes the single types on one line.
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        File.ReadAllText( back2.HostProjectPath.AppendPart( AppContextConfiguration.ArchitectureFileName ) )
+            .ShouldContain( "- Types: `CK.Core.IActivityMonitor, CK.ActivityMonitor`, `CK.Core.IParallelLogger, CK.ActivityMonitor`" );
     }
 
     [Test]
@@ -217,7 +223,7 @@ public class AppContextConfigurationTests
         settings.ShouldContain( "\"Size\": 3" );
         var architecture = File.ReadAllText( host.AppendPart( AppContextConfiguration.ArchitectureFileName ) ).ReplaceLineEndings( "\n" );
         architecture.ShouldStartWith( "<!-- Generated from Backs.Builder/ckonf.json: do not edit. -->\n# The App '$Front'" );
-        architecture.ShouldContain( "## The type set\n\n- Types: *(none)*\n" );
+        architecture.ShouldContain( "## The type set\n\nThe types of the Model packages that the App project references (its heads and what they bring).\n\n- Types: *(none)*\n" );
         architecture.ShouldContain( "## The party\n\nIts kind is `DefaultApp`.\n" );
     }
 
@@ -245,16 +251,20 @@ public class AppContextConfigurationTests
     [TestCase( """{ "App": { "Name": "$Back", "HostProject": "../../Outside.Host" } }""", "leaves the solution's folder" )]
     [TestCase( """{ "App": { "Name": "$Missing" } }""", "doesn't exist (by convention: 'Missing.App'" )]
     [TestCase( """{ "App": {} }""", "doesn't exist (by convention: 'Backs.App'" )]
-    [TestCase( """{ "Apps": [ { "Name": "$Back" }, { "Name": "$back" } ] }""", "Duplicate App name '$back'" )]
-    [TestCase( """{ "Apps": [ { "Name": "$Back" }, {} ] }""", "\"ckonf:Apps:1\" in" )]
-    [TestCase( """{ "Apps": { "Back": {} } }""", "must be an array of Apps" )]
-    [TestCase( """{ "Apps": [] }""", "at least one" )]
+    [TestCase( """{ "Apps": { "$Back": {}, "$back": {} } }""", "Duplicate key 'Apps:$back'" )]
+    [TestCase( """{ "Apps": { "$Back": {}, "$Other": 1 } }""", "\"ckonf:Apps:$Other\" in" )]
+    [TestCase( """{ "Apps": { "Back": {} } }""", "Invalid App name 'Back'" )]
+    [TestCase( """{ "Apps": { "$Back": { "Name": "$Back" } } }""", "it has no \"Name\"" )]
+    [TestCase( """{ "Apps": [ {} ] }""", "must be an object: the Apps keyed by their name" )]
+    [TestCase( """{ "Apps": {} }""", "at least one" )]
     [TestCase( """{ }""", "must define its App" )]
-    [TestCase( """{ "App": { "Name": "$Back" }, "Apps": [ { "Name": "$Back" } ] }""", "not both" )]
+    [TestCase( """{ "App": { "Name": "$Back" }, "Apps": { "$Back": {} } }""", "not both" )]
     [TestCase( """{ "App": { "Name": "" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "Back" } }""", "the name of an App is its party name" )]
     [TestCase( """{ "App": { "Name": "$Back", "name": "Back" } }""", "Duplicate key 'App:name'" )]
     [TestCase( """{ "Other": 1, "App": { "Name": "$Back" } }""", "Invalid \"Other\" in" )]
+    [TestCase( """{ "App": { "Name": "$Back", "DiscoverAssembliesFromPath": true } }""", "The App '$Back' has \"DiscoverAssembliesFromPath\": an App has no such key" )]
+    [TestCase( """{ "App": { "Name": "$Back", "Assemblies": [ "A" ], "discoverAssembliesFromPath": false } }""", "The App '$Back' has \"Assemblies\" and \"discoverAssembliesFromPath\"" )]
     public void invalid_configurations_are_errors( string ckonf, string expected )
     {
         var builder = CreateSolution( ckonf, "Back" );
@@ -365,10 +375,10 @@ public class AppContextConfigurationTests
     {
         var builder = CreateSolution( """
             {
-              "Apps": [
-                { "Name": "$Back2", "AppIdentity": { "FullName": "Sample/$Back2" } },
-                { "Name": "$Back1", "AppProject": "../Other/Renamed.App", "AppIdentity": { "FullName": "Sample/$Back1" } }
-              ]
+              "Apps": {
+                "$Back2": { "AppIdentity": { "FullName": "Sample/$Back2" } },
+                "$Back1": { "AppProject": "../Other/Renamed.App", "AppIdentity": { "FullName": "Sample/$Back1" } }
+              }
             }
             """, "Back1", "Back2" );
         Directory.CreateDirectory( builder.RemoveLastPart().Combine( "Other/Renamed.App" ) );
@@ -401,6 +411,51 @@ public class AppContextConfigurationTests
         {
             Load( builder, out _, withBinPaths ).ShouldBeNull();
             texts.ShouldContain( t => t.Contains( "defines BinPaths" ) );
+        }
+    }
+
+    [Test]
+    public void the_packages_of_an_App_are_its_references_its_Types_has_single_types_only()
+    {
+        var builder = CreateSolution( """
+            {
+              "Apps": {
+                "$Back1": { "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ], "ExcludedTypes": [ "*, CK.DB.Zone" ] }
+              }
+            }
+            """, "Back1" );
+        Load( builder, out var engine ).ShouldNotBeNull();
+        var back1 = engine.ShouldNotBeNull().FindBinPath( "Back1" ).ShouldNotBeNull();
+        // The engine discovers the folder of the App: its references are its packages.
+        back1.DiscoverAssembliesFromPath.ShouldBeTrue();
+        back1.Packages.ShouldBeEmpty();
+        back1.ExcludedPackages.ShouldBe( ["CK.DB.Zone"] );
+        back1.Types.Select( t => t.Type ).ShouldBe( [typeof( IActivityMonitor )] );
+    }
+
+    [TestCase( "*, CK.IO.Actor", "Invalid \"ckonf:App:Types:0\": '*, CK.IO.Actor' is a package. The packages of an App are the references of its App project (its PackageReference 'CK.IO.Actor')" )]
+    [TestCase( "CK.IO.*, CK.IO.Actor", "a pattern selects a package only" )]
+    public void a_package_or_a_pattern_in_the_Types_of_an_App_is_an_error( string entry, string message )
+    {
+        var builder = CreateSolution( $$"""{ "App": { "Name": "$Back", "Types": [ "{{entry}}" ] } }""", "Back" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            Load( builder, out var engine ).ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( message ), $"Expected: {message}" );
+        }
+    }
+
+    [Test]
+    public void the_kind_of_a_type_is_not_configured()
+    {
+        // The kind of an external type is declared by an adapter package ([assembly: AddType( typeof( X ), kind )]).
+        var builder = CreateSolution( """
+            { "App": { "Name": "$Back", "Types": [ { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsScoped" } ] } }
+            """, "Back" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            Load( builder, out var engine ).ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( "Invalid \"ckonf:App:Types:0\": a type is its assembly qualified name. The kind of an external type is declared by an adapter package" ) );
         }
     }
 }

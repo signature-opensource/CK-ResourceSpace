@@ -28,24 +28,23 @@ with the configuration of its host, and its configurable real objects. An AppCon
 }
 ```
 
-An AppContext of several Apps (they share its real objects: one database) lists them, each one with its name:
+An AppContext of several Apps (they share its real objects: one database) keys them by their name:
 
 ```jsonc
 {
   "SqlServer": { ... },
-  "Apps": [
-    {
-      "Name": "$Back1",
-      "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor",
-                 { "Name": "CK.Core.IParallelLogger, CK.ActivityMonitor", "Kind": "IsContainerConfiguredService|IsScoped" } ],
+  "Apps": {
+    "$Back1": {
+      "Types": [ "CK.Core.IActivityMonitor, CK.ActivityMonitor" ],
       "AppIdentity": { "FullName": "Sample/MultiBinPath/$Back1/#Dev" }
     },
-    { "Name": "$Back2", ... }
-  ]
+    "$Back2": { ... }
+  }
 }
 ```
 
-- **`"App"` XOR `"Apps"`:** one of them, not both. The names are unique (case insensitive).
+- **`"App"` XOR `"Apps"`:** one of them, not both. The names are unique (case insensitive). An App of `"Apps"` has no
+  `"Name"` (its key is its name): a deployment overlay, a merge patch, changes one App and keeps the others.
 - **The name of an App is its party name:** `"$Back1"`, possibly after the segments of its domain relative to the domain
   of the solution (`"Customers.$Acme"`). The single App is, by default, the AppContext name with a `$` before its last segment
   (`"Worker"` has the App `"$Worker"`, `"CK.Ng.Admin.Sample"` the App `"CK.Ng.Admin.$Sample"`: its projects are
@@ -55,10 +54,18 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   "../Back1.Host" project (its host, the `ProjectPath` of its engine BinPath). `"AppProject"` and `"HostProject"`
   (relative to the `ckonf.json` folder) depart from this convention: the projection of a central configuration always
   writes them. A path that leaves the solution's folder is an error.
-- **The compile time keys of an App:** `Name`, `Types` (an assembly qualified name, or `{ "Name", "Kind" }`),
-  `ExcludedTypes`, `Assemblies`, `DiscoverAssembliesFromPath`, `CompileOption`, `GenerateSourceFiles`, `AppProject` and
-  `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the structural
-  keys of an App (`AppContextConfiguration.AppStructuralKeys`). The other keys are the configuration of the host.
+- **The compile time keys of an App:** `Name`, `Types` (single types: their assembly qualified names), `ExcludedTypes`
+  (a package or a type), `CompileOption`, `GenerateSourceFiles`, `AppProject` and `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the
+  structural keys of an App (`AppContextConfiguration.AppStructuralKeys`). The other keys are the configuration of the
+  host.
+- **The packages of an App are the references of its App project:** its `PackageReference`s and `ProjectReference`s
+  are its heads, the packages that they bring (their NuGet dependencies) are in too. The engine BinPath of the App
+  discovers its folder: its set is every Model assembly there, minus its `"ExcludedTypes"` (a package `"*, Assembly"`
+  cuts the Models that only it brings, or a single type), plus the single types of its `"Types"`. Excluding a head
+  that nothing else brings is a warning: remove its reference instead. A package
+  (`"*, Assembly"`) in the `"Types"` of an App is an error: it is a reference of its App project. `"Assemblies"` and
+  `"DiscoverAssembliesFromPath"`, the keys of a "CKSetup.xml" BinPath, are an error in an App
+  (`AppContextConfiguration.RetiredAppKeys`).
 - **The configurable singletons of an App** (an `IConfigurableSingletonAutoService` that names its section with
   `[ConfigurableSingleton( "X" )]`: a singleton auto service that is its own configuration model) are root keys of the
   App: `"X": { ... }` is written as is in the host's `appsettings.json`, so that a value has one path, `"X:Y"`, in the
@@ -110,7 +117,7 @@ An AppContext of several Apps (they share its real objects: one database) lists 
   but no BinPath.
 - **The engine receives it:** `AppContextConfiguration.Configuration` is the root section of the `ckonf.json` as the
   Builder read it (its `"$LOCK"` removed), given to the engine run. Each App of the run finds its section in it by the
-  name of its BinPath (`AppContextConfiguration.FindAppSection`): `"App"` for the single App, otherwise the item of
+  name of its BinPath (`AppContextConfiguration.FindAppSection`): `"App"` for the single App, otherwise the App of
   `"Apps"` whose `.App` project names the BinPath (`AppContextConfiguration.GetBinPathName`).
 
 ## The central configuration
@@ -134,7 +141,7 @@ the projection.
     "PrimaryServer": {
       "RootPath": "PrimaryServer",
       "SqlServer": { ... },
-      "Apps": [ { "Name": "$Auth3", "AppIdentity": { ... } }, { "Name": "$Jobs", "AppIdentity": { ... } } ]
+      "Apps": { "$Auth3": { "AppIdentity": { ... } }, "$Jobs": { "AppIdentity": { ... } } }
     },
     // The Builder "Front/Front.Builder"; its single App "$Front" is "Front/Auth3.Front.App".
     "Front": { "RootPath": "Front", "App": { "AppIdentity": { ... } } }
@@ -305,8 +312,15 @@ A secret is never written in a configuration file: its place holds a **handle**,
   segments of its name: `ConfigurationSecret.TryReadDirectory`, the format of the host). A missing secret is an error,
   a missing optional one leaves its path absent, a name with the placeholders of a fleet is an error (the build is the
   one of all its instances).
+- **A development default** (`{ "$SECRET": "Duende:ClientSecret", "$DEV_DEFAULT": "secret" }`) is a known, risk-free
+  value that the development uses when no source gives the secret: a fresh clone runs without its `#Dev/Secrets.json`.
+  It has the lowest priority, and it is used where `#Dev/Secrets.json` is read only: the development build (a secret of
+  the Compile level burns it, an info says so; the build-time reading of a configurable real object) and the development
+  host (it is projected with its handle). The build of a deployment never uses it (the secret stays required, it is in
+  the manifest) and removes it from the `appsettings.json` it writes (`WriteProjections( monitor, isDeployment: true )`):
+  the merge patch of an overlay keeps it otherwise. It is in clear in a committed file: never a real secret.
 - **A name** is made of segments separated by `:` made of letters, digits, `_` and `-` (`Duende:ClientSecret`); the
-  handle is the only key of its object. Anything else is an error. The handles of a fleet App may use its placeholders
+  handle is the only key of its object, with its optional `"$DEV_DEFAULT"` (a value). Anything else is an error. The handles of a fleet App may use its placeholders
   (`{ "$SECRET": "Worker:{Name}:Key" }`: a secret per instance, resolved with the instance at start): the name of each
   instance is checked; a secret that the build itself needs (the build-time reading of a configurable real object by the
   engine) has no placeholder.
@@ -316,8 +330,8 @@ A secret is never written in a configuration file: its place holds a **handle**,
   says it, wherever the model is read: the sections of the configurable real objects and singletons, the anchors of
   its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`),
   `AppConfiguration.AddSecretKey( path )` for a reader that reads its keys by hand. A plain value where a
-  secret is declared is reported: the development configuration accepts it (a known test secret, an Integrated Security
-  connection string).
+  secret is declared is reported: the development configuration accepts it, a handle with a development default says
+  the same without the report (a known test secret, an Integrated Security connection string).
 - **An engine that needs the value at build time** (the setup of a development database) reads the whole model of a
   configurable real object in the engine run (`GenContext.TryReadBuildConfiguration`, CK.Engine.Core): a burnt secret
   comes from the `CompiledValues`, another one from the `#Dev/Secrets.json` file
@@ -352,8 +366,8 @@ Then it receives an `AppBuilderContext`:
     burnt (`BinPathConfiguration.CompiledValues`, a secret by its value): the run time reads it from the generated code.
   - `AppConfiguration.AddDeclarationKey( path )` keeps a declaration: a section (a feature of a client) that the
     projection empties (all its keys are compile time keys) is written as `true`.
-  - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a party's, a client's:
-    see `TypeSetConfiguration`): a subset of its types, computed at the start of the build.
+  - `BinPathConfiguration.AddTypeSet( set )` adds a named type set to the BinPath of the App (a client's: see
+    `TypeSetConfiguration`): a subset of its types, computed at the start of the build.
   - `AppConfiguration.DeclareInitSection( path )` declares a section read at start: a `"$LOCK"` can restrict it.
   - `AppConfiguration.DeclareSectionKinds( path, kinds, fallbacks )` declares an anchor (see above).
 - `IAppBuilderContributor.SectionKinds` are all the section kinds that the contributor declares (see above).

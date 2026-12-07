@@ -12,7 +12,7 @@ namespace CK.Setup;
 
 /// <summary>
 /// The configuration of an AppContext, read from the "ckonf.json" of its Builder (the "{Name}.Builder" project): its App
-/// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", an array of Apps named after their party:
+/// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", the Apps keyed by their party name:
 /// "$Jobs"), and its configurable real objects (its other root keys: the external world that its Apps share). It is the future root of the
 /// engine: the engine still receives an <see cref="EngineConfiguration"/>, that this projects (a BinPath per App, named
 /// after its ".App" project, the root of an optional "CKSetup.xml" for the engine aspects that are not deduced yet).
@@ -54,17 +54,18 @@ public sealed partial class AppContextConfiguration
         b.Append( "## The projects" ).Append( nl ).Append( nl )
          .Append( "- The App: `" ).Append( Path.GetRelativePath( a.HostProjectPath, a.AppProjectPath ).Replace( '\\', '/' ) ).Append( '`' ).Append( nl )
          .Append( "- The Builder: `" ).Append( Path.GetRelativePath( a.HostProjectPath, _builderFolder ).Replace( '\\', '/' ) ).Append( '`' ).Append( nl ).Append( nl );
-        b.Append( "## The type set" ).Append( nl ).Append( nl );
-        bool any = false;
-        foreach( var key in new[] { "Types", "ExcludedTypes", "Assemblies" } )
+        b.Append( "## The type set" ).Append( nl ).Append( nl )
+         .Append( "The types of the Model packages that the App project references (its heads and what they bring)." ).Append( nl );
+        bool first = true;
+        foreach( var key in new[] { "Types", "ExcludedTypes" } )
         {
             if( appNode[key] is not JsonNode n ) continue;
-            any = true;
+            if( first ) b.Append( nl );
+            first = false;
             var items = n is JsonArray array ? array.Select( i => i?.ToString() ?? "" ).ToList() : [n.ToString()];
             b.Append( "- " ).Append( key ).Append( ": " )
              .Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( nl );
         }
-        if( !any ) b.Append( "The types of the packages of the App project (discovered from its folder)." ).Append( nl );
         b.Append( nl );
         if( a.ConfigurableTypes.Count > 0 )
         {
@@ -99,8 +100,18 @@ public sealed partial class AppContextConfiguration
     }
 
     // The compile time keys of an App (not projected).
-    static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "Assemblies",
-                                         "DiscoverAssembliesFromPath", "CompileOption", "GenerateSourceFiles"];
+    static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "CompileOption", "GenerateSourceFiles"];
+
+    /// <summary>
+    /// Gets the keys of a "CKSetup.xml" BinPath that an App doesn't accept (case insensitive): <c>"Assemblies"</c> and
+    /// <c>"DiscoverAssembliesFromPath"</c>. The packages of an App are the references of its App project (its heads,
+    /// with what they bring): its set is their Model assemblies, minus its <c>"ExcludedTypes"</c>, plus the single types
+    /// of its <c>"Types"</c>.
+    /// </summary>
+    public static IReadOnlySet<string> RetiredAppKeys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
+    {
+        "Assemblies", "DiscoverAssembliesFromPath"
+    };
 
     /// <summary>
     /// Gets the structural keys of the root of an AppContext (case insensitive): its <c>"App"</c> or its <c>"Apps"</c>,
@@ -190,7 +201,7 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// Finds the section of the App of an engine BinPath in the configuration of an AppContext (see <see cref="Configuration"/>):
-    /// <c>"App"</c> for the single App of the AppContext, otherwise the item of <c>"Apps"</c> whose BinPath has this name
+    /// <c>"App"</c> for the single App of the AppContext, otherwise the App of <c>"Apps"</c> (keyed by its name) whose BinPath has this name
     /// (see <see cref="GetBinPathName(string, string?)"/>).
     /// </summary>
     /// <param name="appContext">The configuration of the AppContext.</param>
@@ -204,9 +215,7 @@ public sealed partial class AppContextConfiguration
         if( single != null ) return single;
         foreach( var a in appContext.TryGetSection( "Apps" )?.GetChildren() ?? [] )
         {
-            var name = a["Name"]?.Trim();
-            if( !string.IsNullOrEmpty( name )
-                && GetBinPathName( name, a["AppProject"] ).Equals( binPathName, StringComparison.OrdinalIgnoreCase ) )
+            if( GetBinPathName( a.Key.Trim(), a["AppProject"] ).Equals( binPathName, StringComparison.OrdinalIgnoreCase ) )
             {
                 return a;
             }
@@ -274,6 +283,13 @@ public sealed partial class AppContextConfiguration
         var xBinPaths = new XElement( EngineConfiguration.xBinPaths );
         foreach( var (name, a, node) in declaredApps.OrderBy( a => a.Name, StringComparer.OrdinalIgnoreCase ) )
         {
+            var retired = a.GetChildren().Where( c => RetiredAppKeys.Contains( c.Key ) ).Select( c => c.Key ).ToList();
+            if( retired.Count > 0 )
+            {
+                monitor.Error( $"The App '{name}' has {string.Join( " and ", retired.Select( k => $"\"{k}\"" ) )}: an App has no such key, its packages are the references of its App project (remove {(retired.Count == 1 ? "it" : "them")})." );
+                success = false;
+                continue;
+            }
             var bare = CkonfReader.BareProjectName( name );
             var appProject = ResolveProject( monitor, builderFolder, solutionFolder, name, a, "AppProject", $"{bare}.App" );
             var hostProject = ResolveProject( monitor, builderFolder, solutionFolder, name, a, "HostProject", $"{bare}.Host" );
@@ -385,18 +401,36 @@ public sealed partial class AppContextConfiguration
         return full;
     }
 
-    // The engine's BinPath: the same XML as a "CKSetup.xml" BinPath, so that the engine receives what it always received.
-    static XElement? CreateBinPathXml( IActivityMonitor monitor, string name, ImmutableConfigurationSection a, NormalizedPath binFolder, NormalizedPath hostProject )
+    // The development defaults of the handles ("$DEV_DEFAULT"), wherever they are: a deployment never has them.
+    internal static void RemoveDevDefaults( JsonNode? n )
     {
+        if( n is JsonObject o )
+        {
+            foreach( var k in o.Select( kv => kv.Key ).Where( ConfigurationSecret.IsDevDefaultKey ).ToList() ) o.Remove( k );
+            foreach( var (_, c) in o ) RemoveDevDefaults( c );
+        }
+        else if( n is JsonArray array )
+        {
+            foreach( var c in array ) RemoveDevDefaults( c );
+        }
+    }
+
+    // The engine's BinPath: the same XML as a "CKSetup.xml" BinPath, so that the engine receives what it always received.
+    static XElement? CreateBinPathXml( IActivityMonitor monitor,
+                                       string name,
+                                       ImmutableConfigurationSection a,
+                                       NormalizedPath binFolder,
+                                       NormalizedPath hostProject )
+    {
+        // The packages of an App are the references of its App project (its heads, with what they bring): the engine
+        // discovers its folder. Its "ExcludedTypes" cut them, its "Types" add single types.
         var x = new XElement( EngineConfiguration.xBinPath,
                               new XAttribute( EngineConfiguration.xName, name ),
                               new XAttribute( EngineConfiguration.xPath, binFolder ),
+                              new XAttribute( EngineConfiguration.xDiscoverAssembliesFromPath, true ),
                               new XElement( EngineConfiguration.xProjectPath, hostProject.Path ) );
-        if( a["DiscoverAssembliesFromPath"] is string discover ) x.Add( new XAttribute( EngineConfiguration.xDiscoverAssembliesFromPath, discover ) );
         if( a["CompileOption"] is string compile ) x.Add( new XElement( EngineConfiguration.xCompileOption, compile ) );
         if( a["GenerateSourceFiles"] is string generate ) x.Add( new XElement( EngineConfiguration.xGenerateSourceFiles, generate ) );
-        var assemblies = ReadList( a, "Assemblies" );
-        if( assemblies.Count > 0 ) x.Add( new XElement( EngineConfiguration.xAssemblies, assemblies.Select( a => new XElement( EngineConfiguration.xAssembly, a ) ) ) );
         var excluded = ReadList( a, "ExcludedTypes" );
         if( excluded.Count > 0 ) x.Add( new XElement( EngineConfiguration.xExcludedTypes, excluded.Select( t => new XElement( EngineConfiguration.xType, t ) ) ) );
         var types = a.TryGetSection( "Types" );
@@ -405,15 +439,27 @@ public sealed partial class AppContextConfiguration
             var xTypes = new XElement( EngineConfiguration.xTypes );
             foreach( var t in types.GetChildren() )
             {
-                // A type is its assembly qualified name, or { "Name": "...", "Kind": "..." }.
-                var typeName = t.Value ?? t["Name"];
+                // A type is its assembly qualified name. Its kind is not configured: a type of the stack declares it
+                // (the attributes and interfaces of CK.Abstractions), an adapter package declares the one of an
+                // external type ([assembly: AddType( typeof( X ), kind )]).
+                var typeName = t.Value;
                 if( string.IsNullOrWhiteSpace( typeName ) )
                 {
-                    monitor.Error( $"Invalid \"{t.Path}\": a type is its assembly qualified name, or {{ \"Name\": \"...\", \"Kind\": \"...\" }}." );
+                    monitor.Error( $"Invalid \"{t.Path}\": a type is its assembly qualified name. The kind of an external type is declared by an adapter package ([assembly: AddType( typeof( X ), kind )]), not by the configuration." );
                     return null;
                 }
-                var kind = t.Value == null ? t["Kind"] : null;
-                xTypes.Add( new XElement( EngineConfiguration.xType, kind != null ? new XAttribute( EngineConfiguration.xKind, kind ) : null, typeName ) );
+                // The packages of an App are the heads of its App project (its references): "Types" has single types only.
+                if( !TypeNamePattern.TryGetPackageName( typeName, out var package, out var error ) )
+                {
+                    monitor.Error( $"Invalid \"{t.Path}\": {error}" );
+                    return null;
+                }
+                if( package != null )
+                {
+                    monitor.Error( $"Invalid \"{t.Path}\": '{typeName}' is a package. The packages of an App are the references of its App project (its PackageReference '{package}'): its \"Types\" has single types only." );
+                    return null;
+                }
+                xTypes.Add( new XElement( EngineConfiguration.xType, typeName ) );
             }
             x.Add( xTypes );
         }
@@ -438,10 +484,13 @@ public sealed partial class AppContextConfiguration
     /// the App, and the ones the contributors declared), the values the contributors project; and its
     /// "architecture.md": the App described from its content, with its compile time choices (see
     /// <see cref="AppConfiguration.AddArchitecture(string, string)"/>). A file is written only when it changes.
+    /// The build of a deployment removes the development defaults of the handles (<see cref="ConfigurationSecret.DevDefaultKey"/>):
+    /// a deployed host never uses them.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
+    /// <param name="isDeployment">Whether this is the build of a deployment.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool WriteProjections( IActivityMonitor monitor )
+    public bool WriteProjections( IActivityMonitor monitor, bool isDeployment = false )
     {
         bool success = true;
         for( int i = 0; i < _apps.Count; ++i )
@@ -459,11 +508,12 @@ public sealed partial class AppContextConfiguration
             {
                 if( node[key] is JsonObject { Count: 0 } || node[key]?.GetValueKind() is JsonValueKind.True ) node.Remove( key );
             }
-            if( !SetValues( monitor, a, node ) )
+            if( !SetValues( monitor, a, node, isDeployment ) )
             {
                 success = false;
                 continue;
             }
+            if( isDeployment ) RemoveDevDefaults( node );
             var text = $"// Generated from {_builderFolder.LastPart}/{FileName}: do not edit.{Environment.NewLine}"
                        + node.ToJsonString( _writeOptions )
                        + Environment.NewLine;
@@ -531,14 +581,17 @@ public sealed partial class AppContextConfiguration
         }
 
         // The values projected by the contributors: their root section can't be a key of the App.
-        static bool SetValues( IActivityMonitor monitor, AppConfiguration a, JsonObject node )
+        static bool SetValues( IActivityMonitor monitor, AppConfiguration a, JsonObject node, bool isDeployment )
         {
             bool success = true;
             foreach( var (path, value) in a.ProjectedValues.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) )
             {
-                // A burnt value is in the generated code, not in the file (a burnt secret: its value, not its handle).
+                // A burnt value is in the generated code, not in the file (a burnt secret: its value, not its handle nor
+                // its development default). A deployment has no development default.
                 if( a.BinPathConfiguration.CompiledValues.ContainsKey( path )
-                    || (ConfigurationSecret.IsHandlePath( path, out var valuePath ) && a.BinPathConfiguration.CompiledLocks.Contains( valuePath )) )
+                    || ((ConfigurationSecret.IsHandlePath( path, out var valuePath ) || ConfigurationSecret.IsDevDefaultPath( path, out valuePath ))
+                        && a.BinPathConfiguration.CompiledLocks.Contains( valuePath ))
+                    || (isDeployment && ConfigurationSecret.IsDevDefaultPath( path, out _ )) )
                 {
                     continue;
                 }

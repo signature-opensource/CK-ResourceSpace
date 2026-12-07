@@ -61,7 +61,7 @@ public class CentralConfigurationTests
             },
             "Backs": {
               "SqlServer": { "DefaultDatabaseConnectionString": "Server=.;Database=Db" },
-              "Apps": [ { "Name": "$Back1" }, { "Name": "$Back2", "Logging": false } ]
+              "Apps": { "$Back1": {}, "$Back2": { "Logging": false } }
             }
           }
         }
@@ -130,18 +130,18 @@ public class CentralConfigurationTests
         text.ShouldStartWith( "// Generated from ../ckonf.json: do not edit." );
         var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", text );
         projected["SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
-        projected["Apps:0:Name"].ShouldBe( "$Back1" );
-        projected["Apps:0:FullName"].ShouldBe( "Sample/Auth3/$Back1/#Dev" );
-        projected["Apps:0:AppProject"].ShouldBe( "../Auth3.Back1.App" );
-        projected["Apps:0:Logging:LogLevel:Default"].ShouldBe( "Warning" );
-        projected["Apps:1:Logging"].ShouldBe( "False", "The App's value wins." );
+        projected["Apps:$Back1:Name"].ShouldBeNull( "The key is the name." );
+        projected["Apps:$Back1:FullName"].ShouldBe( "Sample/Auth3/$Back1/#Dev" );
+        projected["Apps:$Back1:AppProject"].ShouldBe( "../Auth3.Back1.App" );
+        projected["Apps:$Back1:Logging:LogLevel:Default"].ShouldBe( "Warning" );
+        projected["Apps:$Back2:Logging"].ShouldBe( "False", "The App's value wins." );
     }
 
     [Test]
     public void without_domain_the_projects_are_named_after_the_App_and_an_App_of_a_sub_domain_has_its_segments()
     {
         const string json = """
-            { "AppContexts": { "Shop": { "RootPath": "Shops", "Apps": [ { "Name": "$Shop" }, { "Name": "Customers.$Acme" } ] } } }
+            { "AppContexts": { "Shop": { "RootPath": "Shops", "Apps": { "$Shop": {}, "Customers.$Acme": {} } } } }
             """;
         var root = CreateRepository( json, "Shops/Shop.Builder" );
         var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldNotBeNull();
@@ -202,10 +202,10 @@ public class CentralConfigurationTests
     [TestCase( """{ "AppContexts": { "X": { "RootPath": "A/./B", "App": {} } } }""", "downward only" )]
     [TestCase( """{ "AppContexts": { "X": { "RootPath": "C:/X", "App": {} } } }""", "downward only" )]
     [TestCase( """{ "AppContexts": { "$X": { "App": {} } } }""", "Invalid AppContext name '$X'" )]
-    [TestCase( """{ "AppContexts": { "A": { "Apps": [ { "Name": "$X" } ] }, "B": { "Apps": [ { "Name": "$x" } ] } } }""", "the names of the Apps are unique in the solution" )]
-    [TestCase( """{ "AppContexts": { "X": { "Apps": [ { "Name": "$A" }, { "Name": "$a" } ] } } }""", "Duplicate App name '$a'" )]
-    [TestCase( """{ "AppContexts": { "X": { "Apps": [ { "Name": "A" } ] } } }""", "the name of an App is its party name" )]
-    [TestCase( """{ "AppContexts": { "X": { "Apps": [ { "Name": "$A.B" } ] } } }""", "the name of an App is its party name" )]
+    [TestCase( """{ "AppContexts": { "A": { "Apps": { "$X": {} } }, "B": { "Apps": { "$x": {} } } } }""", "the names of the Apps are unique in the solution" )]
+    [TestCase( """{ "AppContexts": { "X": { "Apps": { "$A": {}, "$a": {} } } } }""", "Duplicate key 'AppContexts:X:Apps:$a'" )]
+    [TestCase( """{ "AppContexts": { "X": { "Apps": { "A": {} } } } }""", "the name of an App is its party name" )]
+    [TestCase( """{ "AppContexts": { "X": { "Apps": { "$A.B": {} } } } }""", "the name of an App is its party name" )]
     [TestCase( """{ "AppContexts": { "X": { } } }""", "must define its App" )]
     [TestCase( """{ "AppContexts": { } }""", "must define \"AppContexts\"" )]
     [TestCase( """{ "Defaults": { "Builder": {} }, "AppContexts": { "X": { "App": {} } } }""", "Invalid \"Defaults:Builder\"" )]
