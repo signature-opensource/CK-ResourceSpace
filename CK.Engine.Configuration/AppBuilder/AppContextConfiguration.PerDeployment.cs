@@ -34,7 +34,7 @@ public sealed partial class AppContextConfiguration
                                                  out List<(string Pattern, string Source)> keys )
     {
         keys = app.PerDeploymentKeys.Select( k => (k, $"the key '{k}' of {app}") ).ToList();
-        // The size of a fleet is the one of a deployment (the remote templates of the links to the fleet copy it from
+        // The size of a fleet is the one of a deployment (the remotes that are the fleet, remote templates, copy it from
         // the same merged configuration).
         if( ConfigurationTemplate.IsTemplate( app.Configuration ) )
         {
