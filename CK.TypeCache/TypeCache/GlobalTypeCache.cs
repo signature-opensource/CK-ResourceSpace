@@ -18,6 +18,8 @@ namespace CK.TypeCache;
 public sealed partial class GlobalTypeCache
 {
     readonly Dictionary<Type, ICachedType> _types;
+    // What an attribute class brings: its own [AlsoRegisterType] and [OptionalAlsoRegisterType].
+    readonly Dictionary<Type, (ImmutableArray<ICachedType> Also, ImmutableArray<ICachedType> Optional)> _attributeAlsoTypes;
     readonly AssemblyCache _assemblies;
     readonly WellKnownTypes _knownTypes;
 
@@ -36,10 +38,29 @@ public sealed partial class GlobalTypeCache
     public GlobalTypeCache( AssemblyCache assemblies )
     {
         _types = new Dictionary<Type, ICachedType>();
+        _attributeAlsoTypes = new Dictionary<Type, (ImmutableArray<ICachedType>, ImmutableArray<ICachedType>)>();
         _assemblies = assemblies;
         var del = (CachedType)Get( typeof(Delegate) );
         del._isDelegate = true;
         _knownTypes = new WellKnownTypes( this, del );
+    }
+
+    // The [AlsoRegisterType] and [OptionalAlsoRegisterType] of an attribute class: the types it brings wherever it is
+    // used (a type or its members). Only the ones of the attribute class itself (no member, no attribute of attribute).
+    internal (ImmutableArray<ICachedType> Also, ImmutableArray<ICachedType> Optional) GetAttributeAlsoTypes( Type attributeType )
+    {
+        if( !_attributeAlsoTypes.TryGetValue( attributeType, out var r ) )
+        {
+            ImmutableArray<ICachedType>.Builder? b = null;
+            ImmutableArray<ICachedType>.Builder? bOptional = null;
+            foreach( var a in attributeType.GetCustomAttributesData() )
+            {
+                CachedType.AddAlsoRegisterTypes( this, a.AttributeType, ref b, ref bOptional );
+            }
+            r = (b?.DrainToImmutable() ?? ImmutableArray<ICachedType>.Empty, bOptional?.DrainToImmutable() ?? ImmutableArray<ICachedType>.Empty);
+            _attributeAlsoTypes.Add( attributeType, r );
+        }
+        return r;
     }
 
     /// <summary>

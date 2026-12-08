@@ -115,12 +115,18 @@ public interface ICachedType : ICachedItem
     /// This is used every time a type is included in a type set (whatever it is).
     /// See <see cref="AlsoRegisterTypeAttribute{T}"/>.
     /// </para>
+    /// <para>
+    /// They include the types that the attribute classes bring (their own <see cref="AlsoRegisterTypeAttribute{T}"/>)
+    /// where they are used: on this type, on its public members (declared or inherited from its base classes) and on
+    /// the members of its interfaces. Each type appears once; a type never brings itself.
+    /// </para>
     /// </summary>
     ImmutableArray<ICachedType> AlsoRegisterTypes { get; }
 
     /// <summary>
     /// Gets the types that should be considered when this one is considered, when they can be: an excluded one is
-    /// not an error, and they keep their own optionality.
+    /// not an error, and they keep their own optionality. As <see cref="AlsoRegisterTypes"/>, they include the ones
+    /// that the attribute classes bring where they are used.
     /// See <see cref="OptionalAlsoRegisterTypeAttribute{T}"/>.
     /// </summary>
     ImmutableArray<ICachedType> OptionalAlsoRegisterTypes { get; }

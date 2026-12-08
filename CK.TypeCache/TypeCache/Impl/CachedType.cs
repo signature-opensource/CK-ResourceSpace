@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -250,25 +251,63 @@ sealed partial class CachedType : CachedItem, ICachedType
         }
     }
 
-    // The [AlsoRegisterType<...>] and the [OptionalAlsoRegisterType<...>] (1 to 8 generic parameters) in one pass.
+    // The [AlsoRegisterType<...>] and the [OptionalAlsoRegisterType<...>] (1 to 8 generic parameters) of the type, and
+    // the types that the attribute classes bring (their own [AlsoRegisterType] and [OptionalAlsoRegisterType]) where
+    // they are used: on the type, on its public members (Members: the declared ones and the ones of its base classes)
+    // and on the declared members of its interfaces (as the engine applies an engine attribute on an inherited member).
     void ComputeAlsoRegisterTypes()
     {
         ImmutableArray<ICachedType>.Builder? b = null;
         ImmutableArray<ICachedType>.Builder? bOptional = null;
         foreach( var a in AttributesData )
         {
-            var t = a.AttributeType;
-            if( t.Namespace == "CK.Core" )
+            if( !AddAlsoRegisterTypes( _cache, a.AttributeType, ref b, ref bOptional ) )
             {
-                Throw.DebugAssert( "AlsoRegisterTypeAttribute`".Length == 26 );
-                Throw.DebugAssert( "OptionalAlsoRegisterTypeAttribute`".Length == 34 );
-                var sName = t.Name.AsSpan();
-                if( IsAlso( sName, "AlsoRegisterTypeAttribute`" ) ) Add( ref b, t );
-                else if( IsAlso( sName, "OptionalAlsoRegisterTypeAttribute`" ) ) Add( ref bOptional, t );
+                AddBroughtBy( a.AttributeType, ref b, ref bOptional );
             }
         }
-        _alsoRegisterTypes = b != null ? b.DrainToImmutable() : ImmutableArray<ICachedType>.Empty;
-        _optionalAlsoRegisterTypes = bOptional != null ? bOptional.DrainToImmutable() : ImmutableArray<ICachedType>.Empty;
+        foreach( var m in Members ) AddBroughtByMember( m, ref b, ref bOptional );
+        foreach( var i in Interfaces )
+        {
+            foreach( var m in i.DeclaredMembers ) AddBroughtByMember( m, ref b, ref bOptional );
+        }
+        _alsoRegisterTypes = ToArray( b );
+        _optionalAlsoRegisterTypes = ToArray( bOptional );
+
+        ImmutableArray<ICachedType> ToArray( ImmutableArray<ICachedType>.Builder? b )
+        {
+            if( b == null ) return ImmutableArray<ICachedType>.Empty;
+            // An attribute used on several members brings its types once; a type never brings itself.
+            return b.Distinct().Where( t => t != this && t != _nullable ).ToImmutableArray();
+        }
+
+        void AddBroughtByMember( CachedMember m, ref ImmutableArray<ICachedType>.Builder? b, ref ImmutableArray<ICachedType>.Builder? bOptional )
+        {
+            foreach( var a in m.AttributesData ) AddBroughtBy( a.AttributeType, ref b, ref bOptional );
+        }
+
+        void AddBroughtBy( Type attributeType, ref ImmutableArray<ICachedType>.Builder? b, ref ImmutableArray<ICachedType>.Builder? bOptional )
+        {
+            var (also, optional) = _cache.GetAttributeAlsoTypes( attributeType );
+            if( also.Length > 0 ) (b ??= ImmutableArray.CreateBuilder<ICachedType>()).AddRange( also );
+            if( optional.Length > 0 ) (bOptional ??= ImmutableArray.CreateBuilder<ICachedType>()).AddRange( optional );
+        }
+    }
+
+    // Adds the types of an [AlsoRegisterType<...>] or an [OptionalAlsoRegisterType<...>]. Returns false for another attribute.
+    internal static bool AddAlsoRegisterTypes( GlobalTypeCache cache,
+                                               Type attributeType,
+                                               ref ImmutableArray<ICachedType>.Builder? b,
+                                               ref ImmutableArray<ICachedType>.Builder? bOptional )
+    {
+        if( attributeType.Namespace != "CK.Core" ) return false;
+        Throw.DebugAssert( "AlsoRegisterTypeAttribute`".Length == 26 );
+        Throw.DebugAssert( "OptionalAlsoRegisterTypeAttribute`".Length == 34 );
+        var sName = attributeType.Name.AsSpan();
+        if( IsAlso( sName, "AlsoRegisterTypeAttribute`" ) ) Add( cache, ref b, attributeType );
+        else if( IsAlso( sName, "OptionalAlsoRegisterTypeAttribute`" ) ) Add( cache, ref bOptional, attributeType );
+        else return false;
+        return true;
 
         static bool IsAlso( ReadOnlySpan<char> name, string prefix )
         {
@@ -277,12 +316,12 @@ sealed partial class CachedType : CachedItem, ICachedType
                    && count is > 0 and < 9;
         }
 
-        void Add( ref ImmutableArray<ICachedType>.Builder? b, Type t )
+        static void Add( GlobalTypeCache cache, ref ImmutableArray<ICachedType>.Builder? b, Type t )
         {
             b ??= ImmutableArray.CreateBuilder<ICachedType>();
             foreach( var also in t.GetGenericArguments() )
             {
-                b.Add( _cache.Get( also ) );
+                b.Add( cache.Get( also ) );
             }
         }
     }
