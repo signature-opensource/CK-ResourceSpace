@@ -107,10 +107,12 @@ An AppContext of several Apps (they share its real objects: one database) keys t
   generated (its first line says so) and written only when it changes: edit the `ckonf.json`, not the projection.
 - **The host's `architecture.md` describes the App from its content,** with its compile time choices: its projects,
   its type set, its configurable types by package, then the sections that the contributors add
-  (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the real objects) and
-  the root keys that nothing of the App owns. It is
+  (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the real objects), the
+  sections of the engines (what the engine run computed: the Cris commands and their handlers) and the root keys that
+  nothing of the App owns. It is
   generated next to the `appsettings.json` (written only when it changes, never a secret value): commit it, like the
-  projection. A deployment's generated Builder writes the one of the deployed host, with a "The deployment" section
+  projection. `WriteProjections` writes the `appsettings.json` before the engine run, `WriteArchitecture` writes the
+  `architecture.md` after it (a failed run writes no `architecture.md`: the last one stays). A deployment's generated Builder writes the one of the deployed host, with a "The deployment" section
   (the facts of its manifest: the deployment, its publication, the names of its secrets, its values per deployment, its
   instances); CK.AppDeployment publishes it with the host.
 - **A `CKSetup.xml` may complete it** with the engine aspects that are not deduced yet and the global options of the engine,

@@ -76,6 +76,7 @@ public class AppContextConfigurationTests
 
         // The architecture writes the single types on one line.
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        app.WriteArchitecture( TestHelper.Monitor ).ShouldBeTrue();
         File.ReadAllText( back2.HostProjectPath.AppendPart( AppContextConfiguration.ArchitectureFileName ) )
             .ShouldContain( "- Types: `CK.Core.IActivityMonitor, CK.ActivityMonitor`, `CK.Core.IParallelLogger, CK.ActivityMonitor`" );
     }
@@ -216,6 +217,7 @@ public class AppContextConfigurationTests
         // A section that starts with new lines (an empty first part) has no extra blank line.
         app.Apps[0].AddArchitecture( "The party", "\n\nIts kind is `DefaultApp`." );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        app.WriteArchitecture( TestHelper.Monitor ).ShouldBeTrue();
         var host = app.Apps[0].HostProjectPath;
         var settings = File.ReadAllText( host.AppendPart( "appsettings.json" ) );
         settings.ShouldNotContain( "DefaultApp" );
@@ -300,6 +302,7 @@ public class AppContextConfigurationTests
         back.DeclareConfigurableTypeKey( "Globalization" );
         back.AddCompileValue( "Globalization:ActiveCultures" );
         app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        app.WriteArchitecture( TestHelper.Monitor ).ShouldBeTrue();
 
         var projected = ImmutableConfigurationSection.CreateFromJson( "appsettings", File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) ) );
         projected.GetChildren().Select( c => c.Key ).ShouldBe( ["AppIdentity", "CrisExecutionHost", "Globalization", "Logging"] );

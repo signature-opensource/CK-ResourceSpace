@@ -177,7 +177,8 @@ public sealed class AppConfiguration
     /// Adds a section to the "architecture.md" of the host (written next to its "appsettings.json"): the App described
     /// from its content. The builder writes the App itself (its projects, its type set, its configurable types by
     /// package); the contributors describe what they handle (the party, its features, its clients and their compile time
-    /// choices, the real objects), in their order. Never a secret value.
+    /// choices, the real objects), in their order; then the App builder adds the sections of the engines (what the
+    /// engine run computed, see <see cref="AppContextConfiguration.WriteArchitecture"/>). Never a secret value.
     /// </summary>
     /// <param name="title">The title of the section (a level 2 heading).</param>
     /// <param name="markdown">The content of the section (Markdown, its headings at level 3 or below).</param>

@@ -99,6 +99,41 @@ public sealed partial class AppContextConfiguration
         return b.ToString().TrimEnd() + nl;
     }
 
+    /// <summary>
+    /// Writes the "architecture.md" of each host: the App described from its content, with its compile time choices
+    /// (see <see cref="AppConfiguration.AddArchitecture(string, string)"/>). The App builder calls it after a successful
+    /// engine run, once the sections of the engines are added (after the ones of its contributors): a failed run
+    /// writes nothing (the last file stays, as the generated code). A file is written only when it changes.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <returns>True on success, false on error.</returns>
+    public bool WriteArchitecture( IActivityMonitor monitor )
+    {
+        bool success = true;
+        for( int i = 0; i < _apps.Count; ++i )
+        {
+            var a = _apps[i];
+            success &= Write( monitor, a.HostProjectPath.AppendPart( ArchitectureFileName ), GetArchitecture( a, _appNodes[i] ) );
+        }
+        return success;
+    }
+
+    static bool Write( IActivityMonitor monitor, NormalizedPath file, string text )
+    {
+        try
+        {
+            if( File.Exists( file ) && File.ReadAllText( file ) == text ) return true;
+            File.WriteAllText( file, text );
+            monitor.Info( $"'{file}' written from '{FileName}'." );
+            return true;
+        }
+        catch( Exception ex )
+        {
+            monitor.Error( $"While writing '{file}'.", ex );
+            return false;
+        }
+    }
+
     // The compile time keys of an App (not projected).
     static readonly string[] _appKeys = ["Name", "AppProject", "HostProject", "Types", "ExcludedTypes", "CompileOption", "GenerateSourceFiles"];
 
@@ -481,11 +516,12 @@ public sealed partial class AppContextConfiguration
 
     /// <summary>
     /// Writes the "appsettings.json" of each host: the content of its App without its compile time keys (the ones of
-    /// the App, and the ones the contributors declared), the values the contributors project; and its
-    /// "architecture.md": the App described from its content, with its compile time choices (see
-    /// <see cref="AppConfiguration.AddArchitecture(string, string)"/>). A file is written only when it changes.
-    /// The build of a deployment removes the development defaults of the handles (<see cref="ConfigurationSecret.DevDefaultKey"/>):
-    /// a deployed host never uses them.
+    /// the App, and the ones the contributors declared), the values the contributors project. A file is written only
+    /// when it changes. The build of a deployment removes the development defaults of the handles
+    /// (<see cref="ConfigurationSecret.DevDefaultKey"/>): a deployed host never uses them.
+    /// <para>
+    /// The "architecture.md" is written by <see cref="WriteArchitecture(IActivityMonitor)"/>, after the engine run.
+    /// </para>
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="isDeployment">Whether this is the build of a deployment.</param>
@@ -518,25 +554,8 @@ public sealed partial class AppContextConfiguration
                        + node.ToJsonString( _writeOptions )
                        + Environment.NewLine;
             success &= Write( monitor, a.HostProjectPath.AppendPart( "appsettings.json" ), text );
-            success &= Write( monitor, a.HostProjectPath.AppendPart( ArchitectureFileName ), GetArchitecture( a, _appNodes[i] ) );
         }
         return success;
-
-        static bool Write( IActivityMonitor monitor, NormalizedPath file, string text )
-        {
-            try
-            {
-                if( File.Exists( file ) && File.ReadAllText( file ) == text ) return true;
-                File.WriteAllText( file, text );
-                monitor.Info( $"'{file}' written from '{FileName}'." );
-                return true;
-            }
-            catch( Exception ex )
-            {
-                monitor.Error( $"While writing '{file}'.", ex );
-                return false;
-            }
-        }
 
         // A value in an array is kept: removing it would shift the indices of the next ones.
         // In the section of a configurable type, an object that the removal empties is removed with it (an item of an
