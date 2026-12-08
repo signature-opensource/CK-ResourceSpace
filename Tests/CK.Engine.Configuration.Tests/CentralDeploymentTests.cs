@@ -168,7 +168,7 @@ public class CentralDeploymentTests
             // "Demo" is removed by #Production: nothing to inherit.
             texts.ShouldNotContain( t => t.Contains( "App:Demo" ) );
         }
-        // Without the "Defaults:App" key, #Production is fine: its array of links replaces the central one whole.
+        // Without the "Defaults:App" key, #Production is fine: its array of servers replaces the central one whole.
         deployments[0].CheckPerDeployment( TestHelper.Monitor, central, "Front", new Dictionary<string, IReadOnlyList<(string, string)>> { { "$Front", [("AppIdentity:Local:HttpEndpoint:Urls", "x")] } } )
                       .ShouldBeTrue();
     }
