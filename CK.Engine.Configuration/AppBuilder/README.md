@@ -146,8 +146,8 @@ the projection.
     // The Builder "Front/Front.Builder"; its single App "$Front" is "Front/Auth3.Front.App".
     "Front": { "RootPath": "Front", "App": { "AppIdentity": { ... } } }
   },
-  // The links between the parties, read by the AppIdentity contributor.
-  "Links": [ ... ]
+  // A root key claimed by a contributor (the AppIdentity one: the environment of the Apps).
+  "Environment": "#Dev"
 }
 ```
 
@@ -163,7 +163,8 @@ the projection.
   an assembly name is global, it carries the identity of the solution. Without domain, the projects are named after
   the App alone. The names of the Apps are unique in the whole solution.
 - **The other root keys belong to the contributors:** the engine of a contributor declares the keys it handles
-  (`[assembly: CentralConfigurationKey( "Links", PerDeployment = ["[*]:Link:Address"] )]`, claimed before its
+  (`[assembly: CentralConfigurationKey( "Environment" )]`, with the patterns of its values per deployment in
+  `PerDeployment`, relative to the key; claimed before its
   contributors project; `CentralProjectionContext.ClaimKey` for a key that only its code knows) and its contributors
   complete the Apps of the AppContext being projected (`IAppBuilderContributor.ProjectFromCentral`). A root key that no
   contributor claims is an error, except `"$schema"` and `"$configurator"` (`CentralConfiguration.ConfiguratorKey`: the
@@ -197,7 +198,7 @@ Deployment/
   lists its sources).
 - **A value "per deployment"** (an address, a public URL) must be written by the deployment itself, in its own overlay
   (`null` counts): inherited from the central configuration or from its base, it is a build error. They are declared:
-  - by the configuration: `"$PER_DEPLOYMENT": [ "Demo", "Links:[*]:Link:KeyManagement:AutoTrustKey" ]` on any object of the
+  - by the configuration: `"$PER_DEPLOYMENT": [ "Demo", "AppIdentity:Remotes:*:KeyManagement:AutoTrustKey" ]` on any object of the
     central configuration or of an overlay (the patterns are relative to the object; the markers are removed when the
     file is read, they are never projected);
   - by the code: a `[ConfigurationPerDeployment]` property of a configuration model (wherever the model is read: in

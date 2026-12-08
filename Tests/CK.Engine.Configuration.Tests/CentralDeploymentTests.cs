@@ -28,8 +28,8 @@ public class CentralDeploymentTests
               }
             }
           },
-          "Links": [ { "From": "$Front", "To": "$Auth3", "Link": { "Address": "tcp:127.0.0.1:37300", "AutoTrustKey": "Once" } } ],
-          "$PER_DEPLOYMENT": [ "Links:[*]:Link:AutoTrustKey" ]
+          "Servers": [ { "Name": "Auth3", "Address": "tcp:127.0.0.1:37300", "AutoTrustKey": "Once" } ],
+          "$PER_DEPLOYMENT": [ "Servers:[*]:AutoTrustKey" ]
         }
         """;
 
@@ -69,7 +69,7 @@ public class CentralDeploymentTests
     {
         var central = Create( _central );
         central.PerDeploymentMarkers.Select( m => (m.ObjectPath, m.Pattern) )
-               .ShouldBe( [("AppContexts:Front:App", "Demo"), ("", "Links:[*]:Link:AutoTrustKey")], ignoreOrder: true );
+               .ShouldBe( [("AppContexts:Front:App", "Demo"), ("", "Servers:[*]:AutoTrustKey")], ignoreOrder: true );
         central.Configuration.AsEnumerable().ShouldNotContain( kv => kv.Key.Contains( "$PER_DEPLOYMENT" ) );
         central.AppContexts.Single().Configuration["App:Demo:Password"].ShouldBe( "pass" );
     }
@@ -81,7 +81,7 @@ public class CentralDeploymentTests
                               ("#Production", """
                                     {
                                       "AppContexts": { "Front": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "https://*:443" } } }, "Demo": null } } },
-                                      "Links": [ { "From": "$Front", "To": "$Auth3", "Link": { "Address": "tcp:auth3:37300", "AutoTrustKey": "Never" } } ]
+                                      "Servers": [ { "Name": "Auth3", "Address": "tcp:auth3:37300", "AutoTrustKey": "Never" } ]
                                     }
                                     """),
                               ("#Staging", """{ "$BASE": "#Production", "Defaults": { "App": { "Logging": null } } }"""),
@@ -102,7 +102,7 @@ public class CentralDeploymentTests
         var staging = deployments[1];
         staging.Base.ShouldBeSameAs( production );
         staging.Configuration.Configuration["Environment"].ShouldBe( "#Staging" );
-        staging.Configuration.Configuration["Links:0:Link:Address"].ShouldBe( "tcp:auth3:37300" );
+        staging.Configuration.Configuration["Servers:0:Address"].ShouldBe( "tcp:auth3:37300" );
         staging.Configuration.Configuration.TryGetSection( "Defaults:App:Logging" ).ShouldBeNull();
 
         var paris = deployments[2];
@@ -143,7 +143,7 @@ public class CentralDeploymentTests
                               ("#Production", """
                                     {
                                       "AppContexts": { "Front": { "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "https://*:443" } } }, "Demo": null } } },
-                                      "Links": [ { "From": "$Front", "To": "$Auth3", "Link": { "Address": "tcp:auth3:37300", "AutoTrustKey": "Never" } } ]
+                                      "Servers": [ { "Name": "Auth3", "Address": "tcp:auth3:37300", "AutoTrustKey": "Never" } ]
                                     }
                                     """),
                               ("#Staging", """{ "$BASE": "#Production" }""") );
@@ -163,7 +163,7 @@ public class CentralDeploymentTests
         {
             // #Staging writes nothing: everything it inherits from #Production is an error.
             deployments[1].CheckPerDeployment( TestHelper.Monitor, central, "Front", appKeys ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "inherits \"Links:0:Link:AutoTrustKey\" (\"$PER_DEPLOYMENT\" of" ) );
+            texts.ShouldContain( t => t.Contains( "inherits \"Servers:0:AutoTrustKey\" (\"$PER_DEPLOYMENT\" of" ) );
             texts.ShouldContain( t => t.Contains( "inherits \"AppContexts:Front:App:AppIdentity:Local:HttpEndpoint:Urls\" ([ConfigurationPerDeployment" ) );
             // "Demo" is removed by #Production: nothing to inherit.
             texts.ShouldNotContain( t => t.Contains( "App:Demo" ) );

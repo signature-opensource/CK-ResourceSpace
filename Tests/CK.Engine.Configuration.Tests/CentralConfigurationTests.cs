@@ -165,14 +165,14 @@ public class CentralConfigurationTests
     [Test]
     public void a_root_key_that_no_contributor_claims_is_an_error()
     {
-        var json = _sample.Replace( "\"Defaults\"", "\"Links\": [], \"Defaults\"" );
+        var json = _sample.Replace( "\"Defaults\"", "\"Servers\": [], \"Defaults\"" );
         var root = CreateRepository( json, "Front/Front.Builder", "Backs.Builder" );
         var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldNotBeNull();
         var front = central.AppContexts[0];
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             central.WriteProjection( TestHelper.Monitor, front, [] ).ShouldBeFalse();
-            texts.ShouldContain( t => t.Contains( "Unknown key 'Links'" ) );
+            texts.ShouldContain( t => t.Contains( "Unknown key 'Servers'" ) );
         }
         File.Exists( root.Combine( "Front/Front.Builder/ckonf.json" ) ).ShouldBeFalse();
     }

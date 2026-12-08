@@ -13,8 +13,8 @@ namespace CK.Setup;
 /// The central configuration of a solution: the optional "ckonf.json" at the root of its repository (its git root).
 /// It holds the domain of the solution ("Domain", "GlobalDomainPrefix": the prefix of the projects of its Apps), its
 /// AppContexts keyed by their name (an AppContext is what one engine run builds: its Apps and its configurable real
-/// objects; its Builder, "{RootPath}/{Name}.Builder", manages it), the defaults of the Apps ("Defaults:App") and what the
-/// contributors read ("Links"...: the graph of the parties). The "ckonf.json" of each Builder is a projection of its
+/// objects; its Builder, "{RootPath}/{Name}.Builder", manages it), the defaults of the Apps ("Defaults:App") and the
+/// root keys that the contributors claim ("Environment"...). The "ckonf.json" of each Builder is a projection of its
 /// AppContext (<see cref="WriteProjection"/>).
 /// The deployments of the solution are overlays of it, in its "Deployment" folder (see <see cref="CentralDeployment"/>):
 /// its <c>"$PER_DEPLOYMENT"</c> markers are removed when it is read (<see cref="PerDeploymentMarkers"/>).
@@ -30,7 +30,7 @@ namespace CK.Setup;
 ///     // The Builder is "Worker/Worker.Builder", its single App is "$Worker" ("Worker/Auth3.Worker.App").
 ///     "Worker": { "RootPath": "Worker", "App": { "AppIdentity": { ... } } }
 ///   },
-///   "Links": [ ... ]
+///   "Environment": "#Dev"
 /// }
 /// </code>
 /// </summary>
@@ -140,7 +140,7 @@ public sealed class CentralConfiguration
     public NormalizedPath RootFolder => File.RemoveLastPart();
 
     /// <summary>
-    /// Gets the whole configuration: the contributors read their root keys in it ("Domain", "Links"...).
+    /// Gets the whole configuration: the contributors read their root keys in it ("Domain", "Environment"...).
     /// </summary>
     public ImmutableConfigurationSection Configuration { get; }
 
@@ -723,7 +723,7 @@ public sealed class CentralProjectionContext
 
     /// <summary>
     /// Declares a pattern of values per deployment of a key that the contributor reads, relative to the root of the
-    /// central configuration (<c>"Links:[*]:Link:Address"</c>): each deployment must write them itself (see
+    /// central configuration (<c>"Servers:[*]:Address"</c>): each deployment must write them itself (see
     /// <see cref="CentralDeployment"/>).
     /// </summary>
     /// <param name="pattern">The pattern (':' separated, <c>*</c> for any member, <c>[*]</c> for any item).</param>

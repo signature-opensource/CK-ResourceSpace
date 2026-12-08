@@ -24,7 +24,7 @@ namespace CK.Setup;
 /// <para>
 /// A value "per deployment" (an address, a public URL...) must be written by the deployment itself: inherited (from the
 /// central configuration or a base deployment), it is an error. They are declared by the configuration
-/// (<c>"$PER_DEPLOYMENT": [ "Demo", "Links:[*]:Link:KeyManagement:AutoTrustKey" ]</c> on any object, the patterns relative
+/// (<c>"$PER_DEPLOYMENT": [ "Demo", "AppIdentity:Remotes:*:KeyManagement:AutoTrustKey" ]</c> on any object, the patterns relative
 /// to it) and by the code (<see cref="ConfigurationPerDeploymentAttribute"/>, <see cref="AppConfiguration.AddPerDeploymentKey"/>,
 /// <see cref="CentralProjectionContext.AddPerDeploymentKey"/>).
 /// </para>
