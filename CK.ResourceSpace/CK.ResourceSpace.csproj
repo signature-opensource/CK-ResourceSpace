@@ -5,10 +5,10 @@
     <LangVersion>13</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CK.BinarySerialization.Sliced" Version="16.0.0-0.uc-linux" />
+    <PackageReference Include="CK.BinarySerialization.Sliced" Version="16.0.0-0.uc.2.ci.9" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="CK.EmbeddedResources" Version="5.0.0-0.uc-linux" />
+    <PackageReference Include="CK.EmbeddedResources" Version="5.0.0-0.uc.2.ci.10" />
     <ProjectReference Include="..\CK.TypeCache\CK.TypeCache.csproj" />
   </ItemGroup>
 </Project>
