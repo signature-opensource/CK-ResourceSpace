@@ -246,7 +246,10 @@ Deployment/
   dynamic ones of an Opened fleet). The asset name of a deployment
   (`CentralDeployment.AssetName`) drops the `#` and maps `/` to `.`: `Production`, `Paris.Shop.Staging`; the asset
   folder of an App (`CentralDeployment.GetAssetFolder`, named after its projects) is `Production-Auth3.Front` (one asset per App, the default) or
-  `Production/Auth3.Front` (`"SingleZipAsset": true`).
+  `Production/Auth3.Front` (`"SingleZipAsset": true`). Where the build of a deployment generates (CK.AppDeployment), so
+  that a tool reads what it wrote (the configurator reads the `architecture.json` of a generated host):
+  `CentralDeployment.GetWorkFolder` (`Deployment/.build/{AssetName}`), `GetGeneratedBuilderFolder` (the path of the
+  original Builder in it) and `GetGeneratedHostFolder` (next to it, named like the original `.Host` folder).
 
 ## The configuration levels and `"$LOCK"`
 

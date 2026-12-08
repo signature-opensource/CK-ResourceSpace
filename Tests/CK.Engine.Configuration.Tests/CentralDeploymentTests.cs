@@ -398,6 +398,15 @@ public class CentralDeploymentTests
         staging.AssetName.ShouldBe( "Paris.Shop.Staging" );
         staging.GetAssetFolder( central.AllApps.First() ).ShouldBe( "Paris.Shop.Staging-Sample.Auth3.Front" );
         staging.Environment.ShouldBe( "#Staging" );
+
+        // Where the build of a deployment generates the Builders and the hosts (CK.AppDeployment).
+        var front = central.AllApps.First();
+        var root = central.RootFolder;
+        CentralDeployment.GetWorkFolder( root, staging.Name ).ShouldBe( root.Combine( "Deployment/.build/Paris.Shop.Staging" ) );
+        CentralDeployment.GetGeneratedBuilderFolder( staging.Name, front.AppContext )
+                         .ShouldBe( root.Combine( "Deployment/.build/Paris.Shop.Staging" ).Combine( front.AppContext.BuilderFolder.RemovePrefix( root ) ) );
+        CentralDeployment.GetGeneratedHostFolder( staging.Name, front )
+                         .ShouldBe( CentralDeployment.GetGeneratedBuilderFolder( staging.Name, front.AppContext ).RemoveLastPart().AppendPart( front.HostProjectFolder.LastPart ) );
     }
 
     [TestCase( """{ "Deployment": { "AppContexts": [ "Nope" ] } }""", "Invalid AppContext '\"Nope\"'" )]

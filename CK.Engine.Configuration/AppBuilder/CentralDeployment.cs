@@ -105,7 +105,50 @@ public sealed class CentralDeployment
     /// its '#', its '/' mapped to '.' ("Production", "Paris.Shop.Staging"). Reversible: the environment is the last part
     /// and a part of a domain has no '.'.
     /// </summary>
-    public string AssetName => Name.Replace( "#", "" ).Replace( '/', '.' );
+    public string AssetName => GetAssetName( Name );
+
+    /// <summary>
+    /// Gets the <see cref="AssetName"/> of a deployment name.
+    /// </summary>
+    /// <param name="deploymentName">The name of the deployment ("#Production", "Paris/Shop/#Staging").</param>
+    /// <returns>The name of its assets.</returns>
+    public static string GetAssetName( string deploymentName ) => deploymentName.Replace( "#", "" ).Replace( '/', '.' );
+
+    /// <summary>
+    /// The folder of the generated builders and hosts, in the <see cref="FolderName"/> folder (ignored by git): CK.AppDeployment
+    /// builds a deployment in "Deployment/.build/{AssetName}".
+    /// </summary>
+    public const string WorkFolderName = ".build";
+
+    /// <summary>
+    /// Gets the folder in which CK.AppDeployment builds a deployment: "Deployment/.build/{AssetName}".
+    /// </summary>
+    /// <param name="solutionFolder">The folder of the solution (of its central configuration).</param>
+    /// <param name="deploymentName">The name of the deployment.</param>
+    /// <returns>The folder.</returns>
+    public static NormalizedPath GetWorkFolder( NormalizedPath solutionFolder, string deploymentName )
+        => solutionFolder.AppendPart( FolderName ).AppendPart( WorkFolderName ).AppendPart( GetAssetName( deploymentName ) );
+
+    /// <summary>
+    /// Gets the folder of the Builder that the build of a deployment generates for an AppContext: the path of its Builder
+    /// in the solution, in the <see cref="GetWorkFolder">work folder</see> of the deployment.
+    /// </summary>
+    /// <param name="deploymentName">The name of the deployment.</param>
+    /// <param name="appContext">The AppContext of the solution.</param>
+    /// <returns>The folder of the generated Builder.</returns>
+    public static NormalizedPath GetGeneratedBuilderFolder( string deploymentName, CentralAppContext appContext )
+        => GetWorkFolder( appContext.Central.RootFolder, deploymentName ).Combine( appContext.BuilderFolder.RemovePrefix( appContext.Central.RootFolder ) );
+
+    /// <summary>
+    /// Gets the folder of the host that the build of a deployment generates for an App: next to the generated Builder of
+    /// its AppContext (<see cref="GetGeneratedBuilderFolder"/>), named like its ".Host" project folder. Its build writes
+    /// there the host's "appsettings.json", "architecture.md" and "architecture.json".
+    /// </summary>
+    /// <param name="deploymentName">The name of the deployment.</param>
+    /// <param name="app">The App of the solution.</param>
+    /// <returns>The folder of the generated host.</returns>
+    public static NormalizedPath GetGeneratedHostFolder( string deploymentName, CentralApp app )
+        => GetGeneratedBuilderFolder( deploymentName, app.AppContext ).RemoveLastPart().AppendPart( app.HostProjectFolder.LastPart );
 
     /// <summary>
     /// Gets the folder of the published host of an App in the assets (CKli zips each folder of the assets): by default,
