@@ -255,20 +255,18 @@ sealed partial class CachedType : CachedItem, ICachedType
     // the types that the attribute classes bring (their own [AlsoRegisterType] and [OptionalAlsoRegisterType]) where
     // they are used: on the type, on its public members (Members: the declared ones and the ones of its base classes)
     // and on the declared members of its interfaces (as the engine applies an engine attribute on an inherited member).
+    // What is declared on an interface applies to the types that implement it: its own [AlsoRegisterType] and
+    // [OptionalAlsoRegisterType], and the types that the attribute classes used on it bring (a Cris part brings the
+    // ambient values that its [AmbientServiceValue] properties need).
     void ComputeAlsoRegisterTypes()
     {
         ImmutableArray<ICachedType>.Builder? b = null;
         ImmutableArray<ICachedType>.Builder? bOptional = null;
-        foreach( var a in AttributesData )
-        {
-            if( !AddAlsoRegisterTypes( _cache, a.AttributeType, ref b, ref bOptional ) )
-            {
-                AddBroughtBy( a.AttributeType, ref b, ref bOptional );
-            }
-        }
+        AddDeclaredBy( AttributesData, ref b, ref bOptional );
         foreach( var m in Members ) AddBroughtByMember( m, ref b, ref bOptional );
         foreach( var i in Interfaces )
         {
+            AddDeclaredBy( i.AttributesData, ref b, ref bOptional );
             foreach( var m in i.DeclaredMembers ) AddBroughtByMember( m, ref b, ref bOptional );
         }
         _alsoRegisterTypes = ToArray( b );
@@ -279,6 +277,17 @@ sealed partial class CachedType : CachedItem, ICachedType
             if( b == null ) return ImmutableArray<ICachedType>.Empty;
             // An attribute used on several members brings its types once; a type never brings itself.
             return b.Distinct().Where( t => t != this && t != _nullable ).ToImmutableArray();
+        }
+
+        void AddDeclaredBy( ImmutableArray<CustomAttributeData> attributes, ref ImmutableArray<ICachedType>.Builder? b, ref ImmutableArray<ICachedType>.Builder? bOptional )
+        {
+            foreach( var a in attributes )
+            {
+                if( !AddAlsoRegisterTypes( _cache, a.AttributeType, ref b, ref bOptional ) )
+                {
+                    AddBroughtBy( a.AttributeType, ref b, ref bOptional );
+                }
+            }
         }
 
         void AddBroughtByMember( CachedMember m, ref ImmutableArray<ICachedType>.Builder? b, ref ImmutableArray<ICachedType>.Builder? bOptional )

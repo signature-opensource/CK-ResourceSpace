@@ -120,6 +120,11 @@ public interface ICachedType : ICachedItem
     /// where they are used: on this type, on its public members (declared or inherited from its base classes) and on
     /// the members of its interfaces. Each type appears once; a type never brings itself.
     /// </para>
+    /// <para>
+    /// What is declared on an interface applies to the types that implement it: its own <see cref="AlsoRegisterTypeAttribute{T}"/>
+    /// and the types that the attribute classes used on it bring (a Cris part brings the ambient values that its
+    /// <c>[AmbientServiceValue]</c> properties need).
+    /// </para>
     /// </summary>
     ImmutableArray<ICachedType> AlsoRegisterTypes { get; }
 

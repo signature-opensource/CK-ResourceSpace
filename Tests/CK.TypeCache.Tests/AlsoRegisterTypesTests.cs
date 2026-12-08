@@ -90,4 +90,31 @@ public class AlsoRegisterTypesTests
         cache.Get( typeof( Nothing ) ).AlsoRegisterTypes.ShouldBeEmpty();
         cache.Get( typeof( HiddenOnly ) ).AlsoRegisterTypes.ShouldBeEmpty();
     }
+
+    // A part (a Cris command part) declares what its implementers need: IAuthUnsafePart and its IAuthAmbientValues.
+    [AlsoRegisterType<B>, OptionalAlsoRegisterType<D>]
+    public interface IPart { }
+
+    public interface ICommandWithPart : IPart { }
+
+    public sealed class CommandWithPart : ICommandWithPart { }
+
+    [Brings]
+    public interface IBroughtOnInterface { }
+
+    public sealed class ImplementsBroughtOnInterface : IBroughtOnInterface { }
+
+    [TestCase( typeof( ICommandWithPart ) )]
+    [TestCase( typeof( CommandWithPart ) )]
+    public void the_also_types_of_an_interface_apply_to_the_types_that_implement_it( System.Type type )
+    {
+        var cache = new GlobalTypeCache();
+        var t = cache.Get( type );
+        t.AlsoRegisterTypes.Select( t => t.Type ).ShouldBe( [typeof( B )] );
+        t.OptionalAlsoRegisterTypes.Select( t => t.Type ).ShouldBe( [typeof( D )] );
+        // An attribute class used on an interface brings its types to the implementations too.
+        var brought = cache.Get( typeof( ImplementsBroughtOnInterface ) );
+        brought.AlsoRegisterTypes.Select( t => t.Type ).ShouldBe( [typeof( A )] );
+        brought.OptionalAlsoRegisterTypes.Select( t => t.Type ).ShouldBe( [typeof( D )] );
+    }
 }
