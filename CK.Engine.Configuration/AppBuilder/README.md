@@ -153,6 +153,12 @@ the projection.
 }
 ```
 
+- **`"Defaults:App"`** is merged in each App when its AppContext is projected: the App wins, the objects are merged
+  (in a `"$LOCK"`, the lowest level wins). A section of it that is sealed (`"SealedSection": true`, the rule of
+  CK.ConfigurationReader) can't be redefined by an App: a value or a non empty section at its path is an error. Its
+  seal is not projected (the App is the own section of its readings: a seal there would seal nothing); the seals of a
+  `"Defaults"` below it (`"AppIdentity": { "Defaults": ... }`) are, the reader applies them. `"Defaults:App"` itself
+  can't be sealed (every App is a nearer level of it).
 - **An AppContext is keyed by its name:** letters, digits, `_`, `-` and `.` (no `$`: it is not a party), unique in the
   solution. Its entry is its `ckonf.json` (`"App"` or `"Apps"`, its configurable real objects) and its optional
   `"RootPath"` (in the `ckonf.json` of a Builder, `"RootPath"` is an error).

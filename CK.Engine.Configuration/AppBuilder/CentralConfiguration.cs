@@ -376,7 +376,8 @@ public sealed class CentralConfiguration
     /// <summary>
     /// Writes the "ckonf.json" of the Builder of an AppContext: its entry (without its "RootPath"), completed by the
     /// contributors (<see cref="IAppBuilderContributor.ProjectFromCentral(IActivityMonitor, CentralProjectionContext)"/>),
-    /// then the "Defaults:App" merged in each App (the App wins), and the projects of each App ("AppProject" and
+    /// then the "Defaults:App" merged in each App (the App wins; a sealed section of it can't be redefined by an App: an
+    /// error), and the projects of each App ("AppProject" and
     /// "HostProject", relative to the Builder: the Builder doesn't know the domain of the solution). A root key of the
     /// central configuration that no contributor claims is an error. The file is written only when it changes.
     /// </summary>
@@ -467,7 +468,13 @@ public sealed class CentralConfiguration
         }
         if( _appDefaults != null )
         {
-            foreach( var a in apps ) Merge( a.Node, _appDefaults );
+            if( IsSealed( _appDefaults ) )
+            {
+                monitor.Error( $"\"Defaults:App\" can't be sealed in '{File}': every App is a nearer level of it (seal its sections instead)." );
+                return false;
+            }
+            foreach( var a in apps ) success &= Merge( monitor, a.App.Name, a.Node, _appDefaults, "" );
+            if( !success ) return false;
         }
         if( adjust != null )
         {
@@ -497,23 +504,57 @@ public sealed class CentralConfiguration
 
         // The defaults are merged: the value of the App wins, the objects are merged. In a "$LOCK", the lowest level wins: a
         // restriction of the defaults can't be raised by an App.
-        static void Merge( JsonObject target, JsonObject defaults, bool isLock = false )
+        // A section of "Defaults:App" that is sealed ("SealedSection": true, CK.ConfigurationReader) can't be redefined by
+        // an App (a value or a non empty section at its path): an error. Its seal is not projected: the App is the own
+        // section of its readings, a seal there would seal nothing (the reader refuses it). The seals of a "Defaults" below
+        // (an "AppIdentity:Defaults") are merged as any value: the reader applies them.
+        static bool Merge( IActivityMonitor monitor, string appName, JsonObject target, JsonObject defaults, string path, bool isLock = false, bool inDefaults = false )
         {
+            bool success = true;
             foreach( var (key, value) in defaults )
             {
+                if( !inDefaults && IsSealKey( key ) ) continue;
+                var keyPath = path.Length == 0 ? key : $"{path}:{key}";
+                bool isSealed = !inDefaults && value is JsonObject sealable && IsSealed( sealable );
                 var existing = target[key];
-                if( existing == null )
+                if( existing == null && !target.ContainsKey( key ) )
                 {
-                    if( !target.ContainsKey( key ) ) target[key] = value?.DeepClone();
+                    target[key] = inDefaults ? value?.DeepClone() : WithoutSeals( value?.DeepClone() );
+                }
+                else if( isSealed && existing is not JsonObject { Count: 0 } )
+                {
+                    monitor.Error( $"The App '{appName}' can't set '{keyPath}': \"Defaults:App:{keyPath}\" is sealed (\"{SealedSectionKey}\": true)." );
+                    success = false;
                 }
                 else if( existing is JsonObject oTarget && value is JsonObject oDefault )
                 {
-                    Merge( oTarget, oDefault, key.Equals( ConfigurationLockEntry.LockKey, StringComparison.OrdinalIgnoreCase ) );
+                    success &= Merge( monitor,
+                                      appName,
+                                      oTarget,
+                                      oDefault,
+                                      keyPath,
+                                      key.Equals( ConfigurationLockEntry.LockKey, StringComparison.OrdinalIgnoreCase ),
+                                      inDefaults || key.Equals( DefaultsKey, StringComparison.OrdinalIgnoreCase ) );
                 }
-                else if( isLock && Lower( value, existing ) )
+                else if( isLock && Lower( value, existing! ) )
                 {
                     target[key] = value?.DeepClone();
                 }
+            }
+            return success;
+
+            // The seals of a copied section of "Defaults:App" are removed, but the ones of a "Defaults" below.
+            static JsonNode? WithoutSeals( JsonNode? n )
+            {
+                if( n is JsonObject o )
+                {
+                    foreach( var k in o.Select( kv => kv.Key ).Where( IsSealKey ).ToList() ) o.Remove( k );
+                    foreach( var (k, child) in o )
+                    {
+                        if( !k.Equals( DefaultsKey, StringComparison.OrdinalIgnoreCase ) ) WithoutSeals( child );
+                    }
+                }
+                return n;
             }
 
             static bool Lower( JsonNode? candidate, JsonNode current )
@@ -526,6 +567,20 @@ public sealed class CentralConfiguration
                         : null;
             }
         }
+    }
+
+    // The reserved key that seals a section of a "Defaults" (the ConfigurationModelReader.SealedSectionKey of
+    // CK.ConfigurationReader, that this package doesn't reference).
+    const string SealedSectionKey = "SealedSection";
+    const string DefaultsKey = ConfigurationSectionExtension.DefaultsKey;
+
+    static bool IsSealKey( string key ) => key.Equals( SealedSectionKey, StringComparison.OrdinalIgnoreCase );
+
+    // Whether a section is sealed: its "SealedSection" is true (a JSON boolean, or a string of a configuration).
+    static bool IsSealed( JsonObject section )
+    {
+        return section.FirstOrDefault( kv => IsSealKey( kv.Key ) ).Value is JsonValue v
+               && (v.TryGetValue<bool>( out var b ) ? b : v.TryGetValue<string>( out var s ) && bool.TryParse( s, out var p ) && p);
     }
 }
 

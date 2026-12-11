@@ -119,6 +119,45 @@ public class CentralConfigurationTests
     }
 
     [Test]
+    public void an_App_can_not_redefine_a_sealed_section_of_the_defaults_of_the_Apps()
+    {
+        const string central = """
+            {
+              "Defaults": {
+                "App": {
+                  "Logging": { "LogLevel": { "Default": "Warning", "SealedSection": true } },
+                  "CK-Monitoring": { "GlobalDefaultFilter": "Debug", "SealedSection": true },
+                  "AppIdentity": { "Defaults": { "HttpEndpoint": { "Port": 1, "SealedSection": true } } }
+                }
+              },
+              "AppContexts": {
+                "Front": { "RootPath": "Front", "App": { "Logging": { "Console": true } } },
+                "Back": { "RootPath": "Back", "App": { "CK-Monitoring": { "GlobalDefaultFilter": "Trace" } } }
+              }
+            }
+            """;
+        var root = CreateRepository( central, "Front/Front.Builder", "Back/Back.Builder" );
+        var c = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), central ).ShouldNotBeNull();
+        // Not redefined: the seals of "Defaults:App" are not projected (the App is the own section of its readings: a
+        // seal there would seal nothing), the ones of a "Defaults" below are (the reader applies them).
+        c.WriteProjection( TestHelper.Monitor, c.FindAppContext( "Front" )!, [] ).ShouldBeTrue();
+        var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", File.ReadAllText( root.Combine( "Front/Front.Builder/ckonf.json" ) ) );
+        projected["App:Logging:LogLevel:Default"].ShouldBe( "Warning" );
+        projected["App:Logging:Console"].ShouldBe( "True" );
+        projected["App:Logging:LogLevel:SealedSection"].ShouldBeNull();
+        projected["App:CK-Monitoring:GlobalDefaultFilter"].ShouldBe( "Debug" );
+        projected["App:CK-Monitoring:SealedSection"].ShouldBeNull();
+        projected["App:AppIdentity:Defaults:HttpEndpoint:SealedSection"].ShouldBe( "True" );
+        // Redefined: an error, nothing is written.
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            c.WriteProjection( TestHelper.Monitor, c.FindAppContext( "Back" )!, [] ).ShouldBeFalse();
+            texts.ShouldContain( "The App '$Back' can't set 'CK-Monitoring': \"Defaults:App:CK-Monitoring\" is sealed (\"SealedSection\": true)." );
+        }
+        File.Exists( root.Combine( "Back/Back.Builder/ckonf.json" ) ).ShouldBeFalse();
+    }
+
+    [Test]
     public void a_multi_App_AppContext_keeps_its_aspects_and_an_App_value_wins_over_the_defaults()
     {
         var root = CreateRepository( _sample, "Front/Front.Builder", "Backs.Builder" );
