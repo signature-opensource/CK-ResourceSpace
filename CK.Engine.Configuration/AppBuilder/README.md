@@ -2,15 +2,20 @@
 
 **An AppContext** is what one engine run builds: its Apps (each one a process, a party) and the configurable real
 objects that they share (one database server). **Its Builder**, the "{Name}.Builder" project, manages it: it runs the
-engine on it. `AppContextConfiguration` reads the `ckonf.json` of a Builder, creates the `EngineConfiguration` (a
+engine on it. `AppContextConfiguration` reads the `ckonf.jsonc` of a Builder, creates the `EngineConfiguration` (a
 BinPath per App) and writes the projections (the `appsettings.json` of the hosts). When the repository has a central
-configuration (`CentralConfiguration`, see [below](#the-central-configuration)), the `ckonf.json` of each Builder is
+configuration (`CentralConfiguration`, see [below](#the-central-configuration)), the `ckonf.jsonc` of each Builder is
 itself a projection of its AppContext.
 
-## `ckonf.json`: the configuration of the AppContext
+## `ckonf.jsonc`: the configuration of the AppContext
 
-When the "{Name}.Builder" project has a `ckonf.json`, it is the configuration of its AppContext: its App (or its Apps)
+When the "{Name}.Builder" project has a `ckonf.jsonc`, it is the configuration of its AppContext: its App (or its Apps)
 with the configuration of its host, and its configurable real objects. An AppContext usually has one App:
+
+> The file name is `CKonfFile.FileName` (CK.Packaging.Abstractions, shared with CKli): the central file, the ones of the
+> deployments and the generated ones of the Builders. `ckonf.json`, its former name, is read when a folder has no
+> `ckonf.jsonc`; both in the same folder is an error. A generated file is always written as `ckonf.jsonc` (the former one
+> is deleted).
 
 ```jsonc
 {
@@ -52,7 +57,7 @@ An AppContext of several Apps (they share its real objects: one database) keys t
 - **An App is a process:** the App "$Back1" is the "../Back1.App" project (its code; its bin folder is the one of the
   Builder: `bin/{Configuration}/{TargetFramework}`; its engine BinPath is named after it: "Back1") and the
   "../Back1.Host" project (its host, the `ProjectPath` of its engine BinPath). `"AppProject"` and `"HostProject"`
-  (relative to the `ckonf.json` folder) depart from this convention: the projection of a central configuration always
+  (relative to the `ckonf.jsonc` folder) depart from this convention: the projection of a central configuration always
   writes them. A path that leaves the solution's folder is an error.
 - **The compile time keys of an App:** `Name`, `Types` (single types: their assembly qualified names), `ExcludedTypes`
   (a package or a type), `CompileOption`, `GenerateSourceFiles`, `AppProject` and `HostProject`. With the keys of a fleet (`InstanceCount`, `Instances`, `MaxInstanceCount`), they are the
@@ -69,7 +74,7 @@ An AppContext of several Apps (they share its real objects: one database) keys t
 - **The configurable singletons of an App** (an `IConfigurableSingletonAutoService` that names its section with
   `[ConfigurableSingleton( "X" )]`: a singleton auto service that is its own configuration model) are root keys of the
   App: `"X": { ... }` is written as is in the host's `appsettings.json`, so that a value has one path, `"X:Y"`, in the
-  `ckonf.json` and at run time. A singleton has no activation: it is enabled when its type is in the set of the App,
+  `ckonf.jsonc` and at run time. A singleton has no activation: it is enabled when its type is in the set of the App,
   with its defaults when it has no section; `"X": false` is an error (`ConfigurableTypePresence.CheckWithoutActivation`,
   the same rule for a configurable real object). The `[Compile]` values of its model are burnt by the Builder (never
   projected); its engine side, if any, reads them in the engine run (`AppGenContext.TryReadConfiguration`).
@@ -104,7 +109,7 @@ An AppContext of several Apps (they share its real objects: one database) keys t
   compile time keys (the ones above, and the ones the contributors declare: `AppConfiguration.AddCompileKey` and the
   burnt `AppConfiguration.AddCompileValue`), and the values that the contributors project in the root sections of the
   host (`AppConfiguration.ProjectValue`). It is
-  generated (its first line says so) and written only when it changes: edit the `ckonf.json`, not the projection.
+  generated (its first line says so) and written only when it changes: edit the `ckonf.jsonc`, not the projection.
 - **The host's `architecture.md` describes the App from its content,** with its compile time choices: its projects,
   its type set, its configurable types by package, then the sections that the contributors add
   (`AppConfiguration.AddArchitecture( title, markdown )`: the party, its features, its clients, the real objects), the
@@ -117,15 +122,15 @@ An AppContext of several Apps (they share its real objects: one database) keys t
   instances); CK.AppDeployment publishes it with the host.
 - **A `CKSetup.xml` may complete it** with the engine aspects that are not deduced yet and the global options of the engine,
   but no BinPath.
-- **The engine receives it:** `AppContextConfiguration.Configuration` is the root section of the `ckonf.json` as the
+- **The engine receives it:** `AppContextConfiguration.Configuration` is the root section of the `ckonf.jsonc` as the
   Builder read it (its `"$LOCK"` removed), given to the engine run. Each App of the run finds its section in it by the
   name of its BinPath (`AppContextConfiguration.FindAppSection`): `"App"` for the single App, otherwise the App of
   `"Apps"` whose `.App` project names the BinPath (`AppContextConfiguration.GetBinPathName`).
 
 ## The central configuration
 
-A solution of several AppContexts (several parties) may describe them once: an optional `ckonf.json` at the root of
-the repository (its git root, next to `#Dev`), read by `CentralConfiguration`. The `ckonf.json` of each Builder is then
+A solution of several AppContexts (several parties) may describe them once: an optional `ckonf.jsonc` at the root of
+the repository (its git root, next to `#Dev`), read by `CentralConfiguration`. The `ckonf.jsonc` of each Builder is then
 generated from its AppContext (its first line says so, it is written only when it changes): edit the central file, not
 the projection.
 
@@ -160,8 +165,8 @@ the projection.
   `"Defaults"` below it (`"AppIdentity": { "Defaults": ... }`) are, the reader applies them. `"Defaults:App"` itself
   can't be sealed (every App is a nearer level of it).
 - **An AppContext is keyed by its name:** letters, digits, `_`, `-` and `.` (no `$`: it is not a party), unique in the
-  solution. Its entry is its `ckonf.json` (`"App"` or `"Apps"`, its configurable real objects) and its optional
-  `"RootPath"` (in the `ckonf.json` of a Builder, `"RootPath"` is an error).
+  solution. Its entry is its `ckonf.jsonc` (`"App"` or `"Apps"`, its configurable real objects) and its optional
+  `"RootPath"` (in the `ckonf.jsonc` of a Builder, `"RootPath"` is an error).
 - **`"RootPath"`** (empty by default: the root of the repository) is the folder of its projects, relative to the root,
   downward only (`..` is an error): its Builder is `{RootPath}/{Name}.Builder`, its Apps are
   `{RootPath}/{RelativeDomain}.{App name without '$'}.App` and `.Host` (`"AppProject"` and `"HostProject"` depart from
@@ -177,7 +182,7 @@ the projection.
   complete the Apps of the AppContext being projected (`IAppBuilderContributor.ProjectFromCentral`). A root key that no
   contributor claims is an error, except `"$schema"` and `"$configurator"` (`CentralConfiguration.ConfiguratorKey`: the
   source of the configurator's catalog, ignored by the Builders). The meaning of what they project is checked by the
-  Builder that reads its projection, as for a hand written `ckonf.json`.
+  Builder that reads its projection, as for a hand written `ckonf.jsonc`.
 - **A Builder of the repository whose AppContext is not in `"AppContexts"` is an error** when the repository has a
   central configuration.
 
@@ -189,16 +194,16 @@ environment, and the folders above it are its domain.
 
 ```
 Deployment/
-  #Production/ckonf.json            the central domain, in "#Production"
-  #Staging/ckonf.json               { "$BASE": "#Production", ... }
-  Paris/Shop/#Production/ckonf.json the domain "Paris/Shop"
+  #Production/ckonf.jsonc            the central domain, in "#Production"
+  #Staging/ckonf.jsonc               { "$BASE": "#Production", ... }
+  Paris/Shop/#Production/ckonf.jsonc the domain "Paris/Shop"
   GenerateAssets.cs, Assets/...     regular folders and files: ignored
 ```
 
 - **Its name is its path** (`#Production`, `Paris/Shop/#Staging`). Its `Domain` and `Environment` come from it: writing them
   is an error (and writing `GlobalDomainPrefix`, which names the projects of the solution), and so are a `#Dev` folder and a path that spells the central domain (it is `Deployment/#X`). A folder
   whose name starts with `.`, `Deployment/Assets`, and a folder without a `#` folder below it are ignored.
-- **Its `ckonf.json` is an overlay** (JSON Merge Patch, RFC 7396, case insensitive): an object merges, `null` removes, any
+- **Its `ckonf.jsonc` is an overlay** (JSON Merge Patch, RFC 7396, case insensitive): an object merges, `null` removes, any
   other value (an array included) replaces. It overlays the central configuration, or the deployment that its
   `"$BASE"` names. The structure can change (a removed party, another feature): the merged configuration is checked like
   the central one.
@@ -237,7 +242,7 @@ Deployment/
   business (its types, its aspects, its MSBuild files): the settings know nothing about it.
 - **The build of a deployment** (CK.AppDeployment) runs, for each deployed AppContext, a Builder generated for it: its
   folder has a `ckonf.deployment.json` (`{ "Deployment": "#Production", "AppContext": "Front" }`,
-  `CentralDeployment.WriteBuilderFile`), and its `ckonf.json` is the projection of the AppContext in the merged
+  `CentralDeployment.WriteBuilderFile`), and its `ckonf.jsonc` is the projection of the AppContext in the merged
   configuration (`CentralDeployment.WriteBuilderProjection`): the `"AppProject"` of each App is the original `.App`
   project, or, when the deployment adds packages to the App, its wrapper project (`CentralDeployment.GetAppProjectFolder`:
   next to the generated Builder, named like the original, it references the original `.App` project and the added
@@ -277,7 +282,7 @@ contributors) are `Init`. The configuration can only lower it:
 ```
 
 - **A `"$LOCK"` is a build input:** the Builder removes them before anything reads the configuration, they are never
-  projected. In the central `ckonf.json`, `Defaults:App` can hold one for every App (the lowest level wins).
+  projected. In the central `ckonf.jsonc`, `Defaults:App` can hold one for every App (the lowest level wins).
 - **A value restricted to `Compile` is burnt:** it is not written in the host's `appsettings.json`, it goes to the
   `CompiledValues` of the App's BinPath and the generated code gives it to the host after its other configuration
   sources (nothing outside the build can change it). A literal pattern that matches no value burns its absence. The
@@ -358,7 +363,7 @@ The Builder checks them (`AppContextConfiguration.CheckSecrets`) with the restri
 
 ## The contributors' contract
 
-The engines deduce the engine configuration from the `ckonf.json`: they declare an `IAppBuilderContributor` with
+The engines deduce the engine configuration from the `ckonf.jsonc`: they declare an `IAppBuilderContributor` with
 `[assembly: AppBuilderContributor( typeof( MyContributor ) )]`.
 
 - `IAppBuilderContributor.ProjectFromCentral( monitor, context )` is called first, when the repository has a central

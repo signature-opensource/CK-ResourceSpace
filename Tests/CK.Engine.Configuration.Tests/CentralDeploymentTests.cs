@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using CK.Setup;
 using Microsoft.Extensions.Configuration;
 using NUnit.Framework;
@@ -33,18 +34,18 @@ public class CentralDeploymentTests
         }
         """;
 
-    // A solution: its central "ckonf.json" and the "ckonf.json" of its deployments (by their path in "Deployment").
+    // A solution: its central "ckonf.jsonc" and the "ckonf.jsonc" of its deployments (by their path in "Deployment").
     static CentralConfiguration Create( string central, params (string Path, string Overlay)[] deployments )
     {
         NormalizedPath root = Path.Combine( Path.GetTempPath(), "CK.AppBuilder.Tests", Guid.NewGuid().ToString( "N" ) );
         Directory.CreateDirectory( root );
-        var file = root.AppendPart( CentralConfiguration.FileName );
+        var file = root.AppendPart( CKonfFile.FileName );
         File.WriteAllText( file, central );
         foreach( var (path, overlay) in deployments )
         {
             var folder = root.AppendPart( CentralDeployment.FolderName ).Combine( path );
             Directory.CreateDirectory( folder );
-            if( overlay != null ) File.WriteAllText( folder.AppendPart( CentralConfiguration.FileName ), overlay );
+            if( overlay != null ) File.WriteAllText( folder.AppendPart( CKonfFile.FileName ), overlay );
         }
         return CentralConfiguration.Parse( TestHelper.Monitor, file, central ).ShouldNotBeNull();
     }
@@ -114,7 +115,7 @@ public class CentralDeploymentTests
         staging.WriteMergedFile( TestHelper.Monitor, central ).ShouldBeTrue();
         var merged = staging.Folder.AppendPart( CentralDeployment.MergedFileName );
         var text = File.ReadAllText( merged );
-        text.ShouldStartWith( "// Generated from ckonf.json, Deployment/#Production/ckonf.json, Deployment/#Staging/ckonf.json (from the root of the solution): do not edit." );
+        text.ShouldStartWith( "// Generated from ckonf.jsonc, Deployment/#Production/ckonf.jsonc, Deployment/#Staging/ckonf.jsonc (from the root of the solution): do not edit." );
         text.ShouldNotContain( "$PER_DEPLOYMENT" );
         text.ShouldNotContain( "$BASE" );
         var time = File.GetLastWriteTimeUtc( merged );
@@ -191,7 +192,7 @@ public class CentralDeploymentTests
         ShouldFail( Create( _central, ("#Dev", "{}") ), "the development (\"#Dev\") is the central configuration" );
         ShouldFail( Create( _central, ("Sample/Auth3/#Production", "{}") ), "spells the central domain 'Sample/Auth3'" );
         ShouldFail( Create( _central, ("Paris.Shop/#Production", "{}") ), "a part of a domain has no '.'" );
-        ShouldFail( Create( _central, ("#Production", null!) ), "has no 'ckonf.json'" );
+        ShouldFail( Create( _central, ("#Production", null!) ), "has no 'ckonf.jsonc'" );
     }
 
     [TestCase( "#Production", null, "Sample/Auth3" )]
@@ -434,7 +435,7 @@ public class CentralDeploymentTests
         File.WriteAllText( root.AppendPart( "Sample.slnx" ), "<Solution />" );
         var builder = root.AppendPart( "Backs.Builder" );
         Directory.CreateDirectory( builder );
-        File.WriteAllText( builder.AppendPart( "ckonf.json" ), """
+        File.WriteAllText( builder.AppendPart( "ckonf.jsonc" ), """
             {
               "App": {
                 "InstanceCount": 2,
@@ -506,7 +507,7 @@ public class CentralDeploymentTests
         var folder = central.RootFolder.Combine( "Deployment/.build/Production/Front.Builder" );
         Directory.CreateDirectory( folder );
         production.WriteBuilderProjection( TestHelper.Monitor, central, "Front", folder, [new IdentityContributor()] ).ShouldBeTrue();
-        var text = File.ReadAllText( folder.AppendPart( "ckonf.json" ) );
+        var text = File.ReadAllText( folder.AppendPart( "ckonf.jsonc" ) );
         text.ShouldStartWith( "// Generated from Deployment/#Production/ckonf.merged.json (the deployment '#Production'): do not edit." );
         var projected = System.Text.Json.Nodes.JsonNode.Parse( text, documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip } )!;
         projected["App"]!["AppProject"]!.GetValue<string>().ShouldBe( "../../../../Front/Other/Front.App" );
@@ -534,7 +535,7 @@ public class CentralDeploymentTests
                                                                    "Next to the generated Builder, named like the original." );
         production.GetAppProjectFolder( folder, auth3 ).ShouldBe( auth3.AppProjectFolder, "No added package: the original project." );
         production.WriteBuilderProjection( TestHelper.Monitor, central, "Front", folder, [new IdentityContributor()] ).ShouldBeTrue();
-        var projected = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( folder.AppendPart( "ckonf.json" ) ),
+        var projected = System.Text.Json.Nodes.JsonNode.Parse( File.ReadAllText( folder.AppendPart( "ckonf.jsonc" ) ),
                                                                documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip } )!;
         projected["App"]!["AppProject"]!.GetValue<string>().ShouldBe( "../Front.App" );
     }

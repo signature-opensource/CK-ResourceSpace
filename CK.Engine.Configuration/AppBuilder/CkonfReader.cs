@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,7 +10,7 @@ using System.Text.Json.Nodes;
 namespace CK.Setup;
 
 /// <summary>
-/// What the "ckonf.json" files share: the reading (comments allowed, case insensitive keys), the names, and the App or
+/// What the "ckonf.jsonc" files share: the reading (comments allowed, case insensitive keys), the names, and the App or
 /// Apps of an AppContext ("App": { ... } XOR "Apps": { "$Party": { ... }, ... }).
 /// </summary>
 static class CkonfReader
@@ -17,7 +18,48 @@ static class CkonfReader
     static readonly JsonDocumentOptions _documentOptions = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
     /// <summary>
-    /// Reads a "ckonf.json" file: its JSON (case insensitive) and its configuration section ("ckonf").
+    /// Finds the configuration file of a folder: its <see cref="CKonfFile.FileName"/>, or its
+    /// <see cref="CKonfFile.FallbackFileName"/> (the former name). Both files in the folder is an error.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="folder">The folder.</param>
+    /// <param name="file">The file, the empty path when there is none.</param>
+    /// <returns>False when both files exist (the error is logged), true otherwise.</returns>
+    public static bool TryFind( IActivityMonitor monitor, NormalizedPath folder, out NormalizedPath file )
+    {
+        file = default;
+        if( !CKonfFile.TryFind( folder, out var path, out var error ) )
+        {
+            monitor.Error( error );
+            return false;
+        }
+        if( path != null ) file = path;
+        return true;
+    }
+
+    /// <summary>
+    /// Writes a generated configuration file in a folder, when it changes: its <see cref="CKonfFile.FileName"/>, its
+    /// <see cref="CKonfFile.FallbackFileName"/> (the former name) is deleted.
+    /// </summary>
+    /// <param name="folder">The folder. It must exist.</param>
+    /// <param name="text">The content.</param>
+    /// <param name="file">The written file.</param>
+    /// <returns>True when the file has been written, false when it was up to date.</returns>
+    public static bool WriteGenerated( NormalizedPath folder, string text, out NormalizedPath file )
+    {
+        file = folder.AppendPart( CKonfFile.FileName );
+        if( !File.Exists( folder.AppendPart( CKonfFile.FallbackFileName ) )
+            && File.Exists( file )
+            && File.ReadAllText( file ) == text )
+        {
+            return false;
+        }
+        CKonfFile.Write( folder, System.Text.Encoding.UTF8.GetBytes( text ) );
+        return true;
+    }
+
+    /// <summary>
+    /// Reads a "ckonf.jsonc" file: its JSON (case insensitive) and its configuration section ("ckonf").
     /// A duplicate key (case insensitive) is an error.
     /// </summary>
     public static bool TryRead( IActivityMonitor monitor,
@@ -39,7 +81,7 @@ static class CkonfReader
     }
 
     /// <summary>
-    /// Parses the content of a "ckonf.json" file (see <see cref="TryRead"/>).
+    /// Parses the content of a "ckonf.jsonc" file (see <see cref="TryRead"/>).
     /// </summary>
     public static bool TryParse( IActivityMonitor monitor,
                                  NormalizedPath file,
@@ -124,7 +166,7 @@ static class CkonfReader
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="file">The file (for the errors).</param>
     /// <param name="defaultName">The name of the App when "App" has no "Name".</param>
-    /// <param name="builder">The JSON of the builder (the root of its "ckonf.json", or its entry in the central file).</param>
+    /// <param name="builder">The JSON of the builder (the root of its "ckonf.jsonc", or its entry in the central file).</param>
     /// <param name="section">The configuration section of the builder.</param>
     /// <returns>The Apps in the order of the file, or null on error.</returns>
     public static List<(string Name, ImmutableConfigurationSection Section, JsonObject Node)>? ReadApps( IActivityMonitor monitor,

@@ -21,7 +21,7 @@ public class AppContextConfigurationTests
         File.WriteAllText( root.AppendPart( "Sample.slnx" ), "<Solution />" );
         var builder = root.AppendPart( "Backs.Builder" );
         Directory.CreateDirectory( builder );
-        File.WriteAllText( builder.AppendPart( "ckonf.json" ), ckonf );
+        File.WriteAllText( builder.AppendPart( "ckonf.jsonc" ), ckonf );
         foreach( var a in apps )
         {
             Directory.CreateDirectory( root.AppendPart( $"{a}.App" ) );
@@ -104,7 +104,7 @@ public class AppContextConfigurationTests
 
         var file = front.HostProjectPath.AppendPart( "appsettings.json" );
         var text = File.ReadAllText( file );
-        text.ShouldStartWith( "// Generated from Backs.Builder/ckonf.json: do not edit." );
+        text.ShouldStartWith( "// Generated from Backs.Builder/ckonf.jsonc: do not edit." );
         text.ShouldNotContain( "Types" );
         text.ShouldNotContain( "\"Name\"" );
         text.ShouldNotContain( "\"Type\"" );
@@ -224,7 +224,7 @@ public class AppContextConfigurationTests
         settings.ShouldNotContain( "Types" );
         settings.ShouldContain( "\"Size\": 3" );
         var architecture = File.ReadAllText( host.AppendPart( AppContextConfiguration.ArchitectureFileName ) ).ReplaceLineEndings( "\n" );
-        architecture.ShouldStartWith( "<!-- Generated from Backs.Builder/ckonf.json: do not edit. -->\n# The App '$Front'" );
+        architecture.ShouldStartWith( "<!-- Generated from Backs.Builder/ckonf.jsonc: do not edit. -->\n# The App '$Front'" );
         architecture.ShouldContain( "## The type set\n\nThe types of the Model packages that the App project references (its heads and what they bring).\n\n- Types: *(none)*\n" );
         architecture.ShouldContain( "## The party\n\nIts kind is `DefaultApp`.\n" );
     }

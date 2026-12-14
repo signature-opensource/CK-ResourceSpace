@@ -13,12 +13,14 @@ namespace CK.AppBuilder.Tests;
 [TestFixture]
 public class CentralConfigurationTests
 {
-    // A repository (a ".git" folder) with its central "ckonf.json" and the given folders.
-    static NormalizedPath CreateRepository( string central, params string[] folders )
+    // A repository (a ".git" folder) with its central "ckonf.jsonc" and the given folders.
+    static NormalizedPath CreateRepository( string central, params string[] folders ) => CreateRepositoryWithFile( central, "ckonf.jsonc", folders );
+
+    static NormalizedPath CreateRepositoryWithFile( string central, string fileName, params string[] folders )
     {
         NormalizedPath root = Path.Combine( Path.GetTempPath(), "CK.AppBuilder.Tests", Guid.NewGuid().ToString( "N" ) );
         Directory.CreateDirectory( root.AppendPart( ".git" ) );
-        File.WriteAllText( root.AppendPart( "ckonf.json" ), central );
+        File.WriteAllText( root.AppendPart( fileName ), central );
         foreach( var b in folders ) Directory.CreateDirectory( root.Combine( b ) );
         return root;
     }
@@ -68,6 +70,29 @@ public class CentralConfigurationTests
         """;
 
     [Test]
+    public void ckonf_json_is_the_fallback_and_a_generated_file_is_moved_to_ckonf_jsonc()
+    {
+        // The central file has its former name: it is read.
+        var root = CreateRepositoryWithFile( _sample, "ckonf.json", "Front/Front.Builder", "Backs.Builder" );
+        var frontBuilder = root.Combine( "Front/Front.Builder" );
+        CentralConfiguration.TryLoad( TestHelper.Monitor, frontBuilder, out var central ).ShouldBeTrue();
+        central.ShouldNotBeNull().File.LastPart.ShouldBe( "ckonf.json" );
+        // A generated file of the former name is moved.
+        File.WriteAllText( frontBuilder.AppendPart( "ckonf.json" ), "{}" );
+        central.WriteProjection( TestHelper.Monitor, central.FindAppContext( "Front" )!, [] ).ShouldBeTrue();
+        File.Exists( frontBuilder.AppendPart( "ckonf.json" ) ).ShouldBeFalse();
+        File.ReadAllText( frontBuilder.AppendPart( "ckonf.jsonc" ) ).ShouldStartWith( "// Generated from ../../ckonf.json: do not edit." );
+        // Both files is an error.
+        File.WriteAllText( root.AppendPart( "ckonf.jsonc" ), _sample );
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            CentralConfiguration.TryLoad( TestHelper.Monitor, frontBuilder, out central ).ShouldBeFalse();
+            logs.ShouldContain( t => t.Contains( "which one is right is unknown" ) );
+        }
+        central.ShouldBeNull();
+    }
+
+    [Test]
     public void the_AppContexts_are_projected_with_the_defaults_of_the_Apps()
     {
         var root = CreateRepository( _sample, "Front/Front.Builder", "Backs.Builder" );
@@ -87,9 +112,9 @@ public class CentralConfigurationTests
         front.Apps.Single().AppProjectFolder.ShouldBe( root.Combine( "Front/Auth3.Front.App" ) );
         central.WriteProjection( TestHelper.Monitor, front, [new DomainContributor()] ).ShouldBeTrue();
 
-        var file = frontBuilder.AppendPart( "ckonf.json" );
+        var file = frontBuilder.AppendPart( "ckonf.jsonc" );
         var text = File.ReadAllText( file );
-        text.ShouldStartWith( "// Generated from ../../ckonf.json: do not edit." );
+        text.ShouldStartWith( "// Generated from ../../ckonf.jsonc: do not edit." );
         var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", text );
         projected.GetChildren().Select( c => c.Key ).ShouldBe( ["App"], "The RootPath is not projected." );
         projected.GetRequiredSection( "App" ).GetChildren().Select( c => c.Key )
@@ -137,11 +162,11 @@ public class CentralConfigurationTests
             }
             """;
         var root = CreateRepository( central, "Front/Front.Builder", "Back/Back.Builder" );
-        var c = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), central ).ShouldNotBeNull();
+        var c = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), central ).ShouldNotBeNull();
         // Not redefined: the seals of "Defaults:App" are not projected (the App is the own section of its readings: a
         // seal there would seal nothing), the ones of a "Defaults" below are (the reader applies them).
         c.WriteProjection( TestHelper.Monitor, c.FindAppContext( "Front" )!, [] ).ShouldBeTrue();
-        var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", File.ReadAllText( root.Combine( "Front/Front.Builder/ckonf.json" ) ) );
+        var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", File.ReadAllText( root.Combine( "Front/Front.Builder/ckonf.jsonc" ) ) );
         projected["App:Logging:LogLevel:Default"].ShouldBe( "Warning" );
         projected["App:Logging:Console"].ShouldBe( "True" );
         projected["App:Logging:LogLevel:SealedSection"].ShouldBeNull();
@@ -154,19 +179,19 @@ public class CentralConfigurationTests
             c.WriteProjection( TestHelper.Monitor, c.FindAppContext( "Back" )!, [] ).ShouldBeFalse();
             texts.ShouldContain( "The App '$Back' can't set 'CK-Monitoring': \"Defaults:App:CK-Monitoring\" is sealed (\"SealedSection\": true)." );
         }
-        File.Exists( root.Combine( "Back/Back.Builder/ckonf.json" ) ).ShouldBeFalse();
+        File.Exists( root.Combine( "Back/Back.Builder/ckonf.jsonc" ) ).ShouldBeFalse();
     }
 
     [Test]
     public void a_multi_App_AppContext_keeps_its_aspects_and_an_App_value_wins_over_the_defaults()
     {
         var root = CreateRepository( _sample, "Front/Front.Builder", "Backs.Builder" );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), _sample ).ShouldNotBeNull();
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), _sample ).ShouldNotBeNull();
         var backs = central.FindAppContextOfBuilder( root.AppendPart( "Backs.Builder" ) ).ShouldNotBeNull();
         central.WriteProjection( TestHelper.Monitor, backs, [new DomainContributor()] ).ShouldBeTrue();
 
-        var text = File.ReadAllText( root.Combine( "Backs.Builder/ckonf.json" ) );
-        text.ShouldStartWith( "// Generated from ../ckonf.json: do not edit." );
+        var text = File.ReadAllText( root.Combine( "Backs.Builder/ckonf.jsonc" ) );
+        text.ShouldStartWith( "// Generated from ../ckonf.jsonc: do not edit." );
         var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", text );
         projected["SqlServer:DefaultDatabaseConnectionString"].ShouldBe( "Server=.;Database=Db" );
         projected["Apps:$Back1:Name"].ShouldBeNull( "The key is the name." );
@@ -183,7 +208,7 @@ public class CentralConfigurationTests
             { "AppContexts": { "Shop": { "RootPath": "Shops", "Apps": { "$Shop": {}, "Customers.$Acme": {} } } } }
             """;
         var root = CreateRepository( json, "Shops/Shop.Builder" );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldNotBeNull();
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json ).ShouldNotBeNull();
         central.Domain.ShouldBeNull();
         central.AllApps.Select( a => a.ProjectName ).ShouldBe( ["Shop", "Customers.Acme"] );
         central.AllApps.Last().HostProjectFolder.ShouldBe( root.Combine( "Shops/Customers.Acme.Host" ) );
@@ -196,7 +221,7 @@ public class CentralConfigurationTests
     {
         var json = $$"""{ "AppContexts": { "{{appContext}}": { "App": {} } } }""";
         var root = CreateRepository( json );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldNotBeNull();
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json ).ShouldNotBeNull();
         central.AllApps.Single().Name.ShouldBe( app );
         central.AllApps.Single().ProjectName.ShouldBe( appContext );
     }
@@ -206,14 +231,14 @@ public class CentralConfigurationTests
     {
         var json = _sample.Replace( "\"Defaults\"", "\"Servers\": [], \"Defaults\"" );
         var root = CreateRepository( json, "Front/Front.Builder", "Backs.Builder" );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldNotBeNull();
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json ).ShouldNotBeNull();
         var front = central.AppContexts[0];
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             central.WriteProjection( TestHelper.Monitor, front, [] ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "Unknown key 'Servers'" ) );
         }
-        File.Exists( root.Combine( "Front/Front.Builder/ckonf.json" ) ).ShouldBeFalse();
+        File.Exists( root.Combine( "Front/Front.Builder/ckonf.jsonc" ) ).ShouldBeFalse();
     }
 
     [Test]
@@ -222,9 +247,9 @@ public class CentralConfigurationTests
         var central = """{ "$configurator": { "World": "https://github.com/CK-Build/CK-Stack", "Version": "1.0.0" },"""
                       + _sample.Substring( _sample.IndexOf( '{' ) + 1 );
         var root = CreateRepository( central, "Front/Front.Builder", "Backs.Builder" );
-        var c = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), central ).ShouldNotBeNull();
+        var c = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), central ).ShouldNotBeNull();
         c.WriteProjection( TestHelper.Monitor, c.AppContexts[0], [new DomainContributor()] ).ShouldBeTrue();
-        File.ReadAllText( root.Combine( "Front/Front.Builder/ckonf.json" ) ).ShouldNotContain( CentralConfiguration.ConfiguratorKey );
+        File.ReadAllText( root.Combine( "Front/Front.Builder/ckonf.jsonc" ) ).ShouldNotContain( CentralConfiguration.ConfiguratorKey );
     }
 
     [Test]
@@ -256,7 +281,7 @@ public class CentralConfigurationTests
         NormalizedPath root = Path.Combine( Path.GetTempPath(), "CK.AppBuilder.Tests", Guid.NewGuid().ToString( "N" ) );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldBeNull();
+            CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json ).ShouldBeNull();
             texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
         }
     }

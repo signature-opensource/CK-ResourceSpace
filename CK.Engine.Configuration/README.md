@@ -1,6 +1,6 @@
 # CK.Engine.Configuration
 
-The configuration of the CKomposable engine, and the App builder model that produces it from a `ckonf.json`. It
+The configuration of the CKomposable engine, and the App builder model that produces it from a `ckonf.jsonc`. It
 depends on no engine: the engine, the builder and the contributors of the packages read it.
 
 ## The engine configuration
@@ -15,6 +15,6 @@ depends on no engine: the engine, the builder and the contributors of the packag
 
 ## The App builder model
 
-`AppContextConfiguration` reads the `ckonf.json` of a builder (its Apps, each one an `AppConfiguration`) and the
+`AppContextConfiguration` reads the `ckonf.jsonc` of a builder (its Apps, each one an `AppConfiguration`) and the
 contributors of the packages (`IAppBuilderContributor`) complete the engine configuration: see
 [the App builder model](AppBuilder/README.md).

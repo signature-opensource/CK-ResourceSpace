@@ -6,7 +6,7 @@ using System.Linq;
 namespace CK.Setup;
 
 /// <summary>
-/// An App of the builder: declared in "ckonf.json" by its name ("Apps:{Name}"), it is its ".App" project (its code: the
+/// An App of the builder: declared in "ckonf.jsonc" by its name ("Apps:{Name}"), it is its ".App" project (its code: the
 /// <see cref="BinPathConfiguration.Path"/> of its engine BinPath) and its ".Host" project (its process: the
 /// <see cref="BinPathConfiguration.ProjectPath"/>), that receives the projection of its <see cref="Configuration"/> (its
 /// "appsettings.json", its run time keys only) and its "architecture.md" (the App described from its content, with its
@@ -32,7 +32,7 @@ public sealed class AppConfiguration
     readonly HashSet<string> _configurableTypeKeys = new( StringComparer.OrdinalIgnoreCase );
 
     /// <summary>
-    /// Initializes a new App. The builder creates them from "ckonf.json"; this is public for the tests of the contributors.
+    /// Initializes a new App. The builder creates them from "ckonf.jsonc"; this is public for the tests of the contributors.
     /// </summary>
     /// <param name="name">The App name.</param>
     /// <param name="appProjectPath">The ".App" project folder.</param>
@@ -293,7 +293,7 @@ public sealed class AppConfiguration
     public IReadOnlyList<ConfigurationLockEntry> Locks => _locks;
 
     /// <summary>
-    /// Adds an entry of a <c>"$LOCK"</c> of this App. The builder adds the ones of the "ckonf.json"; this is public for
+    /// Adds an entry of a <c>"$LOCK"</c> of this App. The builder adds the ones of the "ckonf.jsonc"; this is public for
     /// the tests.
     /// </summary>
     /// <param name="entry">The entry.</param>

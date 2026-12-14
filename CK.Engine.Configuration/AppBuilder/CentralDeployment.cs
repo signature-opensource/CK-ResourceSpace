@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,13 +11,13 @@ using System.Text.Json.Nodes;
 namespace CK.Setup;
 
 /// <summary>
-/// A deployment of a solution: a folder of its "Deployment/" folder (next to its central "ckonf.json") whose name starts
+/// A deployment of a solution: a folder of its "Deployment/" folder (next to its central "ckonf.jsonc") whose name starts
 /// with '#' (the environment) and whose path above it is the domain: "Deployment/#Production" (the central domain),
 /// "Deployment/Paris/Shop/#Staging" (the domain "Paris/Shop"). Its <see cref="Name"/> is this path ("#Production",
 /// "Paris/Shop/#Staging"). A folder without a '#' folder below it is a regular folder, ignored, and so are
 /// "Deployment/Assets" and the folders whose name starts with '.'.
 /// <para>
-/// Its "ckonf.json" is an overlay (JSON Merge Patch, RFC 7396: an object merges, <c>null</c> removes, any other value,
+/// Its "ckonf.jsonc" is an overlay (JSON Merge Patch, RFC 7396: an object merges, <c>null</c> removes, any other value,
 /// an array included, replaces) over the central configuration, or over the deployment that its <c>"$BASE"</c> names.
 /// Its "Domain" and "Environment" come from its path: writing them is an error. The result, <see cref="Merged"/>, is
 /// written next to it (<see cref="MergedFileName"/>) by every builder run.
@@ -32,7 +33,7 @@ namespace CK.Setup;
 public sealed class CentralDeployment
 {
     /// <summary>
-    /// The folder of the deployments, next to the central "ckonf.json": "Deployment".
+    /// The folder of the deployments, next to the central "ckonf.jsonc": "Deployment".
     /// </summary>
     public const string FolderName = "Deployment";
 
@@ -73,6 +74,7 @@ public sealed class CentralDeployment
 
     CentralDeployment( string name,
                        NormalizedPath folder,
+                       NormalizedPath file,
                        CentralDeployment? baseDeployment,
                        JsonObject overlay,
                        JsonObject merged,
@@ -82,6 +84,7 @@ public sealed class CentralDeployment
     {
         Name = name;
         Folder = folder;
+        File = file;
         Base = baseDeployment;
         _overlay = overlay;
         Merged = merged;
@@ -177,6 +180,12 @@ public sealed class CentralDeployment
     public NormalizedPath Folder { get; }
 
     /// <summary>
+    /// Gets the file of the deployment, in its <see cref="Folder"/>: its overlay, the <see cref="CKonfFile.FileName"/>
+    /// (or <see cref="CKonfFile.FallbackFileName"/>, the former name).
+    /// </summary>
+    public NormalizedPath File { get; }
+
+    /// <summary>
     /// Gets the deployment that this one overlays (its <c>"$BASE"</c>). Null when it overlays the central configuration.
     /// </summary>
     public CentralDeployment? Base { get; }
@@ -224,10 +233,14 @@ public sealed class CentralDeployment
                 success = false;
                 continue;
             }
-            var file = folder.AppendPart( CentralConfiguration.FileName );
-            if( !File.Exists( file ) )
+            if( !CkonfReader.TryFind( monitor, folder, out var file ) )
             {
-                monitor.Error( $"The deployment folder '{folder}' has no '{CentralConfiguration.FileName}'." );
+                success = false;
+                continue;
+            }
+            if( file.IsEmptyPath )
+            {
+                monitor.Error( $"The deployment folder '{folder}' has no '{CKonfFile.FileName}'." );
                 success = false;
                 continue;
             }
@@ -266,7 +279,7 @@ public sealed class CentralDeployment
                     success = false;
                 }
             }
-            raws.Add( name, new Raw( name, folder, domain, environment, baseName, overlay, markers ) );
+            raws.Add( name, new Raw( name, folder, file, domain, environment, baseName, overlay, markers ) );
         }
         if( !success ) return false;
         var resolved = new Dictionary<string, CentralDeployment>( StringComparer.OrdinalIgnoreCase );
@@ -282,6 +295,7 @@ public sealed class CentralDeployment
 
     sealed record Raw( string Name,
                        NormalizedPath Folder,
+                       NormalizedPath File,
                        string? Domain,
                        string Environment,
                        string? BaseName,
@@ -293,7 +307,7 @@ public sealed class CentralDeployment
     /// '#' in its "Deployment" folder, sorted by path. "Deployment/Assets" and the folders whose name starts with '.' are
     /// ignored. An invalid one (see <see cref="ValidateName"/>) is returned with its error.
     /// </summary>
-    /// <param name="solutionFolder">The folder of the central "ckonf.json".</param>
+    /// <param name="solutionFolder">The folder of the central "ckonf.jsonc".</param>
     /// <param name="centralDomain">The "Domain" of the central configuration.</param>
     /// <returns>The deployment folders.</returns>
     public static IReadOnlyList<DeploymentFolder> DiscoverFolders( NormalizedPath solutionFolder, string? centralDomain )
@@ -407,8 +421,7 @@ public sealed class CentralDeployment
         AppContextConfiguration.RemoveDevDefaults( merged );
         if( raw.Domain != null ) merged["Domain"] = raw.Domain;
         merged["Environment"] = raw.Environment;
-        var file = raw.Folder.AppendPart( CentralConfiguration.FileName );
-        var configuration = CentralConfiguration.Parse( monitor, file, merged.ToJsonString() );
+        var configuration = CentralConfiguration.Parse( monitor, raw.File, merged.ToJsonString() );
         if( configuration == null )
         {
             monitor.Error( $"The merged configuration of the deployment '{raw.Name}' is invalid." );
@@ -418,7 +431,7 @@ public sealed class CentralDeployment
         markers.AddRange( raw.Markers );
         var settings = CentralDeploymentSettings.Read( monitor, merged[SettingsKey], configuration, $"the deployment '{raw.Name}'" );
         if( settings == null ) return null;
-        var d = new CentralDeployment( raw.Name, raw.Folder, baseDeployment, raw.Overlay, merged, configuration, markers, settings );
+        var d = new CentralDeployment( raw.Name, raw.Folder, raw.File, baseDeployment, raw.Overlay, merged, configuration, markers, settings );
         resolved.Add( raw.Name, d );
         return d;
     }
@@ -447,7 +460,7 @@ public sealed class CentralDeployment
     }
 
     /// <summary>
-    /// Writes the "ckonf.json" of the Builder of this deployment generated for one of the AppContexts of the solution: the
+    /// Writes the "ckonf.jsonc" of the Builder of this deployment generated for one of the AppContexts of the solution: the
     /// projection of the AppContext in the merged configuration, its Apps on their ".App" project ("AppProject": the
     /// original one, or its wrapper when the deployment adds packages to the App, see <see cref="GetAppProjectFolder"/>; the
     /// generated Builder references it), their ".Host" project the copy next to the generated Builder (named after the
@@ -508,10 +521,10 @@ public sealed class CentralDeployment
         deploymentName = null;
         appContextName = null;
         var file = builderFolder.AppendPart( BuilderFileName );
-        if( !File.Exists( file ) ) return true;
+        if( !System.IO.File.Exists( file ) ) return true;
         try
         {
-            var o = JsonNode.Parse( File.ReadAllText( file ), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip } ) as JsonObject;
+            var o = JsonNode.Parse( System.IO.File.ReadAllText( file ), documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip } ) as JsonObject;
             deploymentName = (o?["Deployment"] as JsonValue)?.GetValue<string>();
             appContextName = (o?["AppContext"] as JsonValue)?.GetValue<string>();
         }
@@ -536,7 +549,7 @@ public sealed class CentralDeployment
     public void WriteBuilderFile( NormalizedPath builderFolder, string appContextName )
     {
         var o = new JsonObject { ["Deployment"] = Name, ["AppContext"] = appContextName };
-        File.WriteAllText( builderFolder.AppendPart( BuilderFileName ),
+        System.IO.File.WriteAllText( builderFolder.AppendPart( BuilderFileName ),
                            $"// Written by CK.AppDeployment: this Builder builds the AppContext '{appContextName}' for the deployment '{Name}'.{System.Environment.NewLine}"
                            + o.ToJsonString( _writeOptions ) + System.Environment.NewLine );
     }
@@ -584,25 +597,25 @@ public sealed class CentralDeployment
     public bool WriteMergedFile( IActivityMonitor monitor, CentralConfiguration central )
     {
         var sources = new List<string>();
-        for( var d = this; d != null; d = d.Base ) sources.Insert( 0, $"{FolderName}/{d.Name}/{CentralConfiguration.FileName}" );
-        sources.Insert( 0, CentralConfiguration.FileName );
+        for( var d = this; d != null; d = d.Base ) sources.Insert( 0, $"{FolderName}/{d.Name}/{d.File.LastPart}" );
+        sources.Insert( 0, central.File.LastPart );
         var text = $"// Generated from {sources.Concatenate( ", " )} (from the root of the solution): do not edit.{System.Environment.NewLine}"
                    + Merged.ToJsonString( _writeOptions )
                    + System.Environment.NewLine;
         var file = Folder.AppendPart( MergedFileName );
         try
         {
-            if( File.Exists( file ) && File.ReadAllText( file ) == text ) return true;
+            if( System.IO.File.Exists( file ) && System.IO.File.ReadAllText( file ) == text ) return true;
             var temp = Folder.AppendPart( $"{MergedFileName}.{Guid.NewGuid():N}.tmp" );
-            File.WriteAllText( temp, text );
-            File.Move( temp, file, overwrite: true );
+            System.IO.File.WriteAllText( temp, text );
+            System.IO.File.Move( temp, file, overwrite: true );
             monitor.Info( $"'{file}' written." );
             return true;
         }
         catch( IOException ex )
         {
             // Another builder wrote it at the same time.
-            if( File.Exists( file ) && File.ReadAllText( file ) == text ) return true;
+            if( System.IO.File.Exists( file ) && System.IO.File.ReadAllText( file ) == text ) return true;
             monitor.Error( $"While writing '{file}'.", ex );
             return false;
         }
@@ -652,7 +665,7 @@ public sealed class CentralDeployment
         foreach( var e in invalidPatterns ) monitor.Error( e );
         foreach( var v in inherited )
         {
-            monitor.Error( $"The deployment '{Name}' inherits \"{v.Path}\" ({v.Source}): a value per deployment is written by the deployment itself, in '{Folder.AppendPart( CentralConfiguration.FileName )}' (null removes it)." );
+            monitor.Error( $"The deployment '{Name}' inherits \"{v.Path}\" ({v.Source}): a value per deployment is written by the deployment itself, in '{File}' (null removes it)." );
         }
         return invalidPatterns.Count == 0 && inherited.Count == 0;
     }
@@ -666,7 +679,7 @@ public sealed class CentralDeployment
     /// is not a value of a deployment: a deployment never uses it, it writes the handle only.
     /// </summary>
     /// <param name="merged">The merged configuration of the deployment (without its markers).</param>
-    /// <param name="overlay">The overlay of the deployment (its own "ckonf.json", without its markers).</param>
+    /// <param name="overlay">The overlay of the deployment (its own "ckonf.jsonc", without its markers).</param>
     /// <param name="patterns">The patterns of the values per deployment.</param>
     /// <param name="invalidPatterns">The messages of the invalid patterns (they are skipped).</param>
     /// <returns>The inherited values per deployment.</returns>

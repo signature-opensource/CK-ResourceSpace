@@ -11,13 +11,13 @@ using System.Xml.Linq;
 namespace CK.Setup;
 
 /// <summary>
-/// The configuration of an AppContext, read from the "ckonf.json" of its Builder (the "{Name}.Builder" project): its App
+/// The configuration of an AppContext, read from the "ckonf.jsonc" of its Builder (the "{Name}.Builder" project): its App
 /// ("App", by default the AppContext name with a '$' before its last segment: "$Worker", "CK.Ng.Admin.$Sample") or its Apps ("Apps", the Apps keyed by their party name:
 /// "$Jobs"), and its configurable real objects (its other root keys: the external world that its Apps share). It is the future root of the
 /// engine: the engine still receives an <see cref="EngineConfiguration"/>, that this projects (a BinPath per App, named
 /// after its ".App" project, the root of an optional "CKSetup.xml" for the engine aspects that are not deduced yet).
 /// <para>
-/// The paths are taken in control, top-down: everything is relative to the "ckonf.json" folder; an App "$X" is the
+/// The paths are taken in control, top-down: everything is relative to the "ckonf.jsonc" folder; an App "$X" is the
 /// "../X.App" project (its bin folder is the one of the Builder: "bin/{Configuration}/{TargetFramework}") and the
 /// "../X.Host" project ("AppProject" and "HostProject" depart from this convention: the projection of the central
 /// configuration always writes them). A path that leaves the solution's folder is an error.
@@ -32,11 +32,6 @@ namespace CK.Setup;
 public sealed partial class AppContextConfiguration
 {
     /// <summary>
-    /// The configuration file name, in the "XXX.Builder" project.
-    /// </summary>
-    public const string FileName = "ckonf.json";
-
-    /// <summary>
     /// The file written next to the "appsettings.json" of each host: the App described from its content, with its compile
     /// time choices (see <see cref="AppConfiguration.AddArchitecture(string, string)"/>).
     /// </summary>
@@ -48,7 +43,7 @@ public sealed partial class AppContextConfiguration
     {
         var nl = Environment.NewLine;
         var b = new System.Text.StringBuilder();
-        b.Append( "<!-- Generated from " ).Append( _builderFolder.LastPart ).Append( '/' ).Append( FileName ).Append( ": do not edit. -->" ).Append( nl )
+        b.Append( "<!-- Generated from " ).Append( _builderFolder.LastPart ).Append( '/' ).Append( _fileName ).Append( ": do not edit. -->" ).Append( nl )
          .Append( "# The App '" ).Append( a.Name ).Append( '\'' ).Append( nl ).Append( nl )
          .Append( "Its run time configuration is `appsettings.json`; this document describes it from its content and its compile time choices." ).Append( nl ).Append( nl );
         b.Append( "## The projects" ).Append( nl ).Append( nl )
@@ -118,13 +113,13 @@ public sealed partial class AppContextConfiguration
         return success;
     }
 
-    static bool Write( IActivityMonitor monitor, NormalizedPath file, string text )
+    bool Write( IActivityMonitor monitor, NormalizedPath file, string text )
     {
         try
         {
             if( File.Exists( file ) && File.ReadAllText( file ) == text ) return true;
             File.WriteAllText( file, text );
-            monitor.Info( $"'{file}' written from '{FileName}'." );
+            monitor.Info( $"'{file}' written from '{_builderFolder.AppendPart( _fileName )}'." );
             return true;
         }
         catch( Exception ex )
@@ -185,6 +180,8 @@ public sealed partial class AppContextConfiguration
     };
 
     readonly NormalizedPath _builderFolder;
+    // The name of the file read: "ckonf.jsonc", or "ckonf.json" (its former name).
+    readonly string _fileName;
     readonly ImmutableConfigurationSection _configuration;
     readonly IReadOnlyList<JsonObject> _appNodes;
     readonly IReadOnlyList<AppConfiguration> _apps;
@@ -193,6 +190,7 @@ public sealed partial class AppContextConfiguration
     readonly IReadOnlyList<ConfigurationLockEntry> _realObjectLocks;
 
     AppContextConfiguration( NormalizedPath builderFolder,
+                             string fileName,
                              ImmutableConfigurationSection configuration,
                              IReadOnlyList<JsonObject> appNodes,
                              IReadOnlyList<AppConfiguration> apps,
@@ -200,6 +198,7 @@ public sealed partial class AppContextConfiguration
                              IReadOnlyList<ConfigurationLockEntry> realObjectLocks )
     {
         _builderFolder = builderFolder;
+        _fileName = fileName;
         _configuration = configuration;
         _appNodes = appNodes;
         _apps = apps;
@@ -208,7 +207,7 @@ public sealed partial class AppContextConfiguration
     }
 
     /// <summary>
-    /// Gets the configuration of the AppContext: the root section (<c>"ckonf"</c>) of the "ckonf.json" as the Builder read
+    /// Gets the configuration of the AppContext: the root section (<c>"ckonf"</c>) of the "ckonf.jsonc" as the Builder read
     /// it (its <c>"$LOCK"</c> removed; the projection of the central configuration, or of a deployment's merged one, has
     /// no <c>"$PER_DEPLOYMENT"</c> marker). The engine receives it: each App finds its section in it
     /// (<see cref="FindAppSection(ImmutableConfigurationSection, string)"/>).
@@ -259,10 +258,10 @@ public sealed partial class AppContextConfiguration
     }
 
     /// <summary>
-    /// Reads the "ckonf.json" of a Builder and creates the engine configuration.
+    /// Reads the "ckonf.jsonc" of a Builder and creates the engine configuration.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
-    /// <param name="builderFolder">The "XXX.Builder" project folder (that contains the "ckonf.json").</param>
+    /// <param name="builderFolder">The "XXX.Builder" project folder (that contains the "ckonf.jsonc").</param>
     /// <param name="msBuildOutputPath">The output path of the builder ("bin/Debug/net10.0"): the one of the ".App" projects.</param>
     /// <param name="ckSetup">The optional "CKSetup.xml" root: its aspects and its global options. It must not define BinPaths.</param>
     /// <param name="engineConfiguration">The engine configuration on success.</param>
@@ -274,7 +273,12 @@ public sealed partial class AppContextConfiguration
                                                  out EngineConfiguration? engineConfiguration )
     {
         engineConfiguration = null;
-        var file = builderFolder.AppendPart( FileName );
+        if( !CkonfReader.TryFind( monitor, builderFolder, out var file ) ) return null;
+        if( file.IsEmptyPath )
+        {
+            monitor.Error( $"No '{CK.Packaging.Abstractions.CKonfFile.FileName}' in the Builder '{builderFolder}'." );
+            return null;
+        }
         using var _ = monitor.OpenInfo( $"Reading '{file}'." );
         if( !CkonfReader.TryRead( monitor, file, out var root, out var section ) ) return null;
         if( !FindSolutionFolder( monitor, builderFolder, out var solutionFolder ) ) return null;
@@ -308,7 +312,7 @@ public sealed partial class AppContextConfiguration
         if( declaredApps == null ) return null;
         if( ckSetup != null && ckSetup.Elements( EngineConfiguration.xBinPaths ).Elements().Any() )
         {
-            monitor.Error( $"The \"CKSetup.xml\" of '{builderFolder}' defines BinPaths: with a '{FileName}', the BinPaths are its \"Apps\" (the \"CKSetup.xml\" may only define the engine aspects that are not deduced yet)." );
+            monitor.Error( $"The \"CKSetup.xml\" of '{builderFolder}' defines BinPaths: with a '{file.LastPart}', the BinPaths are its \"Apps\" (the \"CKSetup.xml\" may only define the engine aspects that are not deduced yet)." );
             success = false;
         }
         if( !success ) return null;
@@ -387,6 +391,7 @@ public sealed partial class AppContextConfiguration
         }
         if( !success ) return null;
         return new AppContextConfiguration( builderFolder,
+                                            file.LastPart,
                                             section,
                                             apps.Select( a => a.Node ).ToArray(),
                                             appConfigurations,
@@ -408,7 +413,7 @@ public sealed partial class AppContextConfiguration
                 return true;
             }
         }
-        monitor.Error( $"No solution file (.sln or .slnx) found above '{builderFolder}': the paths of '{FileName}' must stay in the solution's folder." );
+        monitor.Error( $"No solution file (.sln or .slnx) found above '{builderFolder}': the paths of '{builderFolder.LastPart}/{CK.Packaging.Abstractions.CKonfFile.FileName}' must stay in the solution's folder." );
         solutionFolder = default;
         return false;
     }
@@ -550,7 +555,7 @@ public sealed partial class AppContextConfiguration
                 continue;
             }
             if( isDeployment ) RemoveDevDefaults( node );
-            var text = $"// Generated from {_builderFolder.LastPart}/{FileName}: do not edit.{Environment.NewLine}"
+            var text = $"// Generated from {_builderFolder.LastPart}/{_fileName}: do not edit.{Environment.NewLine}"
                        + node.ToJsonString( _writeOptions )
                        + Environment.NewLine;
             success &= Write( monitor, a.HostProjectPath.AppendPart( "appsettings.json" ), text );

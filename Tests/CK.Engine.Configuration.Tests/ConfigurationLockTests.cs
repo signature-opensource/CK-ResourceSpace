@@ -20,7 +20,7 @@ public class ConfigurationLockTests
         File.WriteAllText( root.AppendPart( "Sample.slnx" ), "<Solution />" );
         var builder = root.AppendPart( "Backs.Builder" );
         Directory.CreateDirectory( builder );
-        File.WriteAllText( builder.AppendPart( "ckonf.json" ), ckonf );
+        File.WriteAllText( builder.AppendPart( "ckonf.jsonc" ), ckonf );
         foreach( var a in apps )
         {
             Directory.CreateDirectory( root.AppendPart( $"{a}.App" ) );

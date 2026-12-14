@@ -8,7 +8,7 @@ namespace CK.Setup;
 public sealed partial class AppContextConfiguration
 {
     /// <summary>
-    /// Applies the restrictions: the <c>"$LOCK"</c> of the "ckonf.json" and the ones declared by the packages
+    /// Applies the restrictions: the <c>"$LOCK"</c> of the "ckonf.jsonc" and the ones declared by the packages
     /// (<see cref="ConfigurationLockAttribute"/>: a section kind that is not known, see <see cref="AppConfiguration.SectionKinds"/>,
     /// is an error). Called once the contributors have contributed (they declared the
     /// anchors, the sections read at start and the compile keys), before <see cref="WriteProjections(IActivityMonitor)"/>.

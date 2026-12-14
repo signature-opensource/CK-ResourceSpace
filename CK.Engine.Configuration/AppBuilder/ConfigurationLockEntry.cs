@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace CK.Setup;
 
 /// <summary>
-/// An entry of a <c>"$LOCK"</c> of a "ckonf.json": <c>"$LOCK": { "Pattern": "Level" }</c> in any object. The builder
+/// An entry of a <c>"$LOCK"</c> of a "ckonf.jsonc": <c>"$LOCK": { "Pattern": "Level" }</c> in any object. The builder
 /// removes them before anything reads the configuration (they are a build input: never projected).
 /// </summary>
 public sealed class ConfigurationLockEntry

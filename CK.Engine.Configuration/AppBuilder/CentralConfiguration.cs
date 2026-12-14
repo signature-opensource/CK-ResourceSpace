@@ -10,11 +10,11 @@ using System.Text.Json.Nodes;
 namespace CK.Setup;
 
 /// <summary>
-/// The central configuration of a solution: the optional "ckonf.json" at the root of its repository (its git root).
+/// The central configuration of a solution: the optional "ckonf.jsonc" at the root of its repository (its git root).
 /// It holds the domain of the solution ("Domain", "GlobalDomainPrefix": the prefix of the projects of its Apps), its
 /// AppContexts keyed by their name (an AppContext is what one engine run builds: its Apps and its configurable real
 /// objects; its Builder, "{RootPath}/{Name}.Builder", manages it), the defaults of the Apps ("Defaults:App") and the
-/// root keys that the contributors claim ("Environment"...). The "ckonf.json" of each Builder is a projection of its
+/// root keys that the contributors claim ("Environment"...). The "ckonf.jsonc" of each Builder is a projection of its
 /// AppContext (<see cref="WriteProjection"/>).
 /// The deployments of the solution are overlays of it, in its "Deployment" folder (see <see cref="CentralDeployment"/>):
 /// its <c>"$PER_DEPLOYMENT"</c> markers are removed when it is read (<see cref="PerDeploymentMarkers"/>).
@@ -36,11 +36,6 @@ namespace CK.Setup;
 /// </summary>
 public sealed class CentralConfiguration
 {
-    /// <summary>
-    /// The central configuration file name, at the root of the repository.
-    /// </summary>
-    public const string FileName = "ckonf.json";
-
     /// <summary>
     /// The root key that the configurator writes (the source of its catalog: <c>{ "World": "...", "Version": "..." }</c>).
     /// It is accepted and ignored by the builders.
@@ -195,7 +190,7 @@ public sealed class CentralConfiguration
     }
 
     /// <summary>
-    /// Loads the central configuration of the repository of a builder: the "ckonf.json" at its git root, if any.
+    /// Loads the central configuration of the repository of a builder: the "ckonf.jsonc" at its git root, if any.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="builderFolder">The builder's folder.</param>
@@ -206,8 +201,8 @@ public sealed class CentralConfiguration
         central = null;
         var root = FindGitRoot( builderFolder );
         if( root.IsEmptyPath || root.Path.Equals( builderFolder.Path, StringComparison.OrdinalIgnoreCase ) ) return true;
-        var file = root.AppendPart( FileName );
-        if( !System.IO.File.Exists( file ) ) return true;
+        if( !CkonfReader.TryFind( monitor, root, out var file ) ) return false;
+        if( file.IsEmptyPath ) return true;
         using var _ = monitor.OpenInfo( $"Reading the central configuration '{file}'." );
         if( !CkonfReader.TryRead( monitor, file, out var json, out var section ) ) return false;
         central = Create( monitor, file, json, section );
@@ -374,7 +369,7 @@ public sealed class CentralConfiguration
     }
 
     /// <summary>
-    /// Writes the "ckonf.json" of the Builder of an AppContext: its entry (without its "RootPath"), completed by the
+    /// Writes the "ckonf.jsonc" of the Builder of an AppContext: its entry (without its "RootPath"), completed by the
     /// contributors (<see cref="IAppBuilderContributor.ProjectFromCentral(IActivityMonitor, CentralProjectionContext)"/>),
     /// then the "Defaults:App" merged in each App (the App wins; a sealed section of it can't be redefined by an App: an
     /// error), and the projects of each App ("AppProject" and
@@ -480,7 +475,7 @@ public sealed class CentralConfiguration
         {
             foreach( var a in apps ) adjust( a.App, a.Node );
         }
-        var file = folder.AppendPart( AppContextConfiguration.FileName );
+        var file = folder.AppendPart( CK.Packaging.Abstractions.CKonfFile.FileName );
         var text = $"// Generated from {source}: do not edit.{Environment.NewLine}"
                    + node.ToJsonString( _writeOptions )
                    + Environment.NewLine;
@@ -491,9 +486,7 @@ public sealed class CentralConfiguration
                 monitor.Error( $"The folder of the Builder of the AppContext '{appContext.Name}' doesn't exist: '{folder}'." );
                 return false;
             }
-            if( System.IO.File.Exists( file ) && System.IO.File.ReadAllText( file ) == text ) return true;
-            System.IO.File.WriteAllText( file, text );
-            monitor.Info( $"'{file}' written from '{File}'." );
+            if( CkonfReader.WriteGenerated( folder, text, out file ) ) monitor.Info( $"'{file}' written from '{File}'." );
             return true;
         }
         catch( Exception ex )
@@ -703,7 +696,7 @@ public sealed class CentralApp
 }
 
 /// <summary>
-/// An App of the AppContext being projected: its <see cref="Node"/> is the JSON written in the Builder's "ckonf.json",
+/// An App of the AppContext being projected: its <see cref="Node"/> is the JSON written in the Builder's "ckonf.jsonc",
 /// that the contributors complete.
 /// </summary>
 public sealed class CentralProjectedApp

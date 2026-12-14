@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Packaging.Abstractions;
 using CK.Setup;
 using NUnit.Framework;
 using Shouldly;
@@ -20,7 +21,7 @@ public class ConfigurationSecretTests
         File.WriteAllText( root.AppendPart( "Sample.slnx" ), "<Solution />" );
         var builder = root.AppendPart( "Backs.Builder" );
         Directory.CreateDirectory( builder );
-        File.WriteAllText( builder.AppendPart( "ckonf.json" ), ckonf );
+        File.WriteAllText( builder.AppendPart( "ckonf.jsonc" ), ckonf );
         Directory.CreateDirectory( root.AppendPart( "Backs.App" ) );
         Directory.CreateDirectory( root.AppendPart( "Backs.Host" ) );
         return AppContextConfiguration.Load( TestHelper.Monitor, builder, "bin/Debug/net10.0", null, out _ ).ShouldNotBeNull();
@@ -135,10 +136,10 @@ public class ConfigurationSecretTests
         NormalizedPath root = Path.Combine( Path.GetTempPath(), "CK.AppBuilder.Tests", Guid.NewGuid().ToString( "N" ) );
         var production = root.AppendPart( CentralDeployment.FolderName ).AppendPart( "#Production" );
         Directory.CreateDirectory( production );
-        File.WriteAllText( production.AppendPart( CentralConfiguration.FileName ), "{}" );
+        File.WriteAllText( production.AppendPart( CKonfFile.FileName ), "{}" );
         const string centralText = """{ "Domain": "Sample/Auth3", "AppContexts": { "Back": { "RootPath": "Back", "App": {} } } }""";
-        File.WriteAllText( root.AppendPart( CentralConfiguration.FileName ), centralText );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( CentralConfiguration.FileName ), centralText ).ShouldNotBeNull();
+        File.WriteAllText( root.AppendPart( CKonfFile.FileName ), centralText );
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( CKonfFile.FileName ), centralText ).ShouldNotBeNull();
         CentralDeployment.TryLoad( TestHelper.Monitor, central, out var deployments ).ShouldBeTrue();
         var deployment = deployments.ShouldHaveSingleItem();
 
