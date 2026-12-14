@@ -7,7 +7,10 @@
     <PackageReference Include="CK.ActivityMonitor.SimpleSender" Version="28.0.0" />
     <!-- The App builder contract: the configuration sections of the builder ("ckonf.jsonc"). -->
     <PackageReference Include="CK.Configuration" Version="3.0.0" />
-    <!-- The name of the configuration file (CKonfFile: "ckonf.jsonc", its former name "ckonf.json"), shared with CKli. -->
-    <PackageReference Include="CK.Packaging.Abstractions" Version="0.8.0" />
+    <!-- The name of the configuration file (CKonfFile: "ckonf.jsonc", its former name "ckonf.json"), shared with CKli.
+         Its compile assets don't flow to the consumers (PrivateAssets="compile"): it brings CK.SVersion, whose types
+         (SVersion, SVersionBound...) are in the CK.Core namespace and would silently replace the CSemVer ones that the
+         stack uses (a type of the CK.Core namespace wins over a using). A consumer that needs CKonfFile references it. -->
+    <PackageReference Include="CK.Packaging.Abstractions" Version="0.8.0" PrivateAssets="compile" />
   </ItemGroup>
 </Project>
