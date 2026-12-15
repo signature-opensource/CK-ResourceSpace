@@ -221,6 +221,8 @@ public class ConfigurationSecretTests
     [TestCase( """{ "$SECRET": "A", "$DEV_DEFAULT": "d", "Other": 3 }""", "must be its only key (with its optional \"$DEV_DEFAULT\")" )]
     [TestCase( """{ "$DEV_DEFAULT": "d" }""", "Local:Secret\" must be a handle ({ \"$SECRET\": \"<Name>\", \"$DEV_DEFAULT\": \"<value>\" })" )]
     [TestCase( """{ "$SECRET": "A", "$DEV_DEFAULT": { "X": "d" } }""", "is the development default of a secret handle: it is a value, not a section" )]
+    [TestCase( """{ "$SECRET": "(auto)" }""", "is the automatic name: only the central configuration of a solution resolves it" )]
+    [TestCase( """{ "$SECRET": "A", "$DEV_DEFAULT": "db-{Name}" }""", "has a placeholder: only the handles of a fleet App" )]
     public void an_invalid_handle_is_an_error( string handle, string message )
     {
         var app = Load( $$"""
@@ -296,7 +298,7 @@ public class ConfigurationSecretTests
     }
 
     [Test]
-    public void a_plain_value_where_a_secret_is_declared_is_reported()
+    public void a_plain_value_where_a_secret_is_declared_is_an_error()
     {
         var app = Load( """
             {
@@ -316,10 +318,75 @@ public class ConfigurationSecretTests
         var declared = new PackageConfigurationSecret( "AuthCenterOidcFeatureDriver", ["Oidc"], "Party:*:ClientSecret" );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeTrue();
+            app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeFalse();
             texts.Count( t => t.Contains( "is a secret" ) ).ShouldBe( 2 );
             texts.ShouldContain( t => t.Contains( "Demo:Password\" is a secret (the secret key 'Demo:Password')" ) );
             texts.ShouldContain( t => t.Contains( "Defaults:Oidc:Duende:ClientSecret\" is a secret (the secret 'Party:*:ClientSecret' of 'AuthCenterOidcFeatureDriver')" ) );
+        }
+    }
+
+    [Test]
+    public void the_code_says_which_secret_is_optional_and_the_template_of_its_development_default()
+    {
+        const string ckonf = """
+            {
+              "SqlServer": { "Databases": { "histoDB": { "ConnectionString": { "$SECRET": "Db:Histo" } } } },
+              "App": {
+                "AppIdentity": {
+                  "FullName": "Sample/$Back",
+                  "Local": { "Ticket": { "$SECRET": "Enlist:Back" },
+                             "Oidc": { "Google": { "ClientSecret": { "$SECRET": "Google:ClientSecret", "$DEV_DEFAULT": "kept" } },
+                                       "Duende": { "ClientSecret": { "$SECRET?": "Duende:ClientSecret" } } } }
+                },
+                "Demo": { "Password": { "$SECRET": "Demo:Password" } }
+              }
+            }
+            """;
+        static AppContextConfiguration Declare( AppContextConfiguration app )
+        {
+            var back = app.Apps.Single();
+            DeclareParty( back );
+            back.AddSecretKey( "AppIdentity:Local:Ticket", isOptional: true );
+            back.AddSecretKey( "Demo:Password", isOptional: true, devDefault: "pass-{AppContext}" );
+            // A configurable real object: the engine reads its section at the root of the AppContext.
+            back.AddSecretKey( "SqlServer:Databases:*:ConnectionString", devDefault: "Server=.;Database={Domain}_{AppContext}_{Entry}" );
+            return app;
+        }
+        var declared = new PackageConfigurationSecret( "AuthCenterOidcFeatureDriver", ["Oidc"], "Party:*:ClientSecret", IsOptional: false, DevDefault: "d" );
+
+        var app = Declare( Load( ckonf ) );
+        app.CheckSecrets( TestHelper.Monitor, _ => [declared] ).ShouldBeTrue();
+        app.ApplySecretDeclarations( TestHelper.Monitor, _ => [declared], isDeployment: false, domain: "Sample/Auth3" ).ShouldBeTrue();
+        var back = app.Apps.Single();
+        back.Configuration["AppIdentity:Local:Ticket:$SECRET?"].ShouldBe( "Enlist:Back" );
+        back.Configuration["AppIdentity:Local:Ticket:$SECRET"].ShouldBeNull();
+        back.Configuration["Demo:Password:$SECRET?"].ShouldBe( "Demo:Password" );
+        back.Configuration["Demo:Password:$DEV_DEFAULT"].ShouldBe( "pass-Backs" );
+        // A required secret: the code decides, the optional handle becomes a required one.
+        back.Configuration["AppIdentity:Local:Oidc:Duende:ClientSecret:$SECRET"].ShouldBe( "Duende:ClientSecret" );
+        back.Configuration["AppIdentity:Local:Oidc:Duende:ClientSecret:$DEV_DEFAULT"].ShouldBe( "d" );
+        back.Configuration["AppIdentity:Local:Oidc:Google:ClientSecret:$DEV_DEFAULT"].ShouldBe( "kept", "A written development default wins." );
+        // The engine's view.
+        app.Configuration["SqlServer:Databases:histoDB:ConnectionString:$DEV_DEFAULT"].ShouldBe( "Server=.;Database=Sample_Auth3_Backs_histoDB" );
+        app.Configuration["App:AppIdentity:Local:Ticket:$SECRET?"].ShouldBe( "Enlist:Back" );
+        app.WriteProjections( TestHelper.Monitor ).ShouldBeTrue();
+        var text = File.ReadAllText( back.HostProjectPath.AppendPart( "appsettings.json" ) );
+        text.ShouldContain( "\"$SECRET?\": \"Enlist:Back\"" );
+        text.ShouldContain( "\"$DEV_DEFAULT\": \"pass-Backs\"" );
+
+        // The build of a deployment: no development default.
+        var deployed = Declare( Load( ckonf ) );
+        deployed.ApplySecretDeclarations( TestHelper.Monitor, _ => [declared], isDeployment: true, domain: "Sample/Auth3" ).ShouldBeTrue();
+        deployed.Apps.Single().Configuration["Demo:Password:$SECRET?"].ShouldBe( "Demo:Password" );
+        deployed.Apps.Single().Configuration["Demo:Password:$DEV_DEFAULT"].ShouldBeNull();
+
+        // The placeholders of an instance are for a fleet App only.
+        var placeholder = Load( ckonf );
+        placeholder.Apps.Single().AddSecretKey( "Demo:Password", devDefault: "pass-{Name}" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            placeholder.ApplySecretDeclarations( TestHelper.Monitor, null, isDeployment: false, domain: null ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "has a placeholder of an instance: only a fleet App uses them" ) );
         }
     }
 

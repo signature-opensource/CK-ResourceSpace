@@ -523,6 +523,29 @@ public class CentralDeploymentTests
     }
 
     [Test]
+    public void the_automatic_name_of_a_secret_starts_with_the_environment_and_the_domain_of_the_deployment()
+    {
+        const string json = """
+            {
+              "Domain": "Sample/Auth3",
+              "AppContexts": { "Front": { "RootPath": "Front", "App": { "Demo": { "Password": { "$SECRET": "(auto)" } } } } }
+            }
+            """;
+        var central = Create( json, ("#Production", "{}"), ("Paris/Shop/#Staging", "{}") );
+        foreach( var (d, expected) in new[] { ("#Production", "Production:Sample:Auth3:Front:App:Demo:Password"),
+                                              ("Paris/Shop/#Staging", "Staging:Paris:Shop:Front:App:Demo:Password") } )
+        {
+            var deployment = Load( central ).Single( x => x.Name == d );
+            var folder = central.RootFolder.Combine( $"Deployment/.build/{deployment.AssetName}/Front.Builder" );
+            Directory.CreateDirectory( folder );
+            deployment.WriteBuilderProjection( TestHelper.Monitor, central, "Front", folder, [new IdentityContributor()] ).ShouldBeTrue();
+            var text = File.ReadAllText( folder.AppendPart( "ckonf.jsonc" ) );
+            var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", text[text.IndexOf( '{' )..] );
+            projected["App:Demo:Password:$SECRET"].ShouldBe( expected );
+        }
+    }
+
+    [Test]
     public void an_App_to_which_the_deployment_adds_packages_is_projected_on_its_wrapper()
     {
         var central = Create( _twoAppContexts, ("#Production", """{ "Deployment": { "Apps": { "$Front": { "Packages": [ "Some.Extension" ] } } } }""") );

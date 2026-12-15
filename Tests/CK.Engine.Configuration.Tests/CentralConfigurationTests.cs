@@ -183,6 +183,44 @@ public class CentralConfigurationTests
     }
 
     [Test]
+    public void the_automatic_names_of_the_secrets_are_resolved_by_the_projection()
+    {
+        const string json = """
+            {
+              "Domain": "Sample/Auth3",
+              "Defaults": { "App": { "Mail": { "Password": { "$SECRET": "(auto)" } } } },
+              "AppContexts": {
+                "Backs": {
+                  "SqlServer": { "Databases": { "histoDB": { "ConnectionString": { "$SECRET": "(auto)", "$DEV_DEFAULT": "Server=." } } } },
+                  "Apps": { "$Back1": { "Demo": { "Password": { "$SECRET": "(AUTO)" } } }, "$Back2": { "Demo": { "Password": { "$SECRET": "Shared:Demo" } } } }
+                }
+              }
+            }
+            """;
+        var root = CreateRepository( json, "Backs.Builder" );
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json ).ShouldNotBeNull();
+        central.WriteProjection( TestHelper.Monitor, central.FindAppContext( "Backs" )!, [] ).ShouldBeTrue();
+        var projected = ImmutableConfigurationSection.CreateFromJson( "ckonf", File.ReadAllText( root.Combine( "Backs.Builder/ckonf.jsonc" ) ) );
+        projected["SqlServer:Databases:histoDB:ConnectionString:$SECRET"].ShouldBe( "Dev:Sample:Auth3:Backs:SqlServer:Databases:histoDB:ConnectionString" );
+        projected["SqlServer:Databases:histoDB:ConnectionString:$DEV_DEFAULT"].ShouldBe( "Server=." );
+        projected["Apps:$Back1:Demo:Password:$SECRET"].ShouldBe( "Dev:Sample:Auth3:Backs:Apps:Back1:Demo:Password", "The '$' of the App is dropped." );
+        projected["Apps:$Back2:Demo:Password:$SECRET"].ShouldBe( "Shared:Demo", "A chosen name." );
+        // The defaults of the Apps share their name.
+        projected["Apps:$Back1:Mail:Password:$SECRET"].ShouldBe( "Dev:Sample:Auth3:Defaults:App:Mail:Password" );
+        projected["Apps:$Back2:Mail:Password:$SECRET"].ShouldBe( "Dev:Sample:Auth3:Defaults:App:Mail:Password" );
+
+        // The code decides what is optional: an optional handle in the central configuration is an error.
+        const string optional = """{ "AppContexts": { "Backs": { "App": { "Demo": { "Password": { "$SECRET?": "A" } } } } } }""";
+        root = CreateRepository( optional, "Backs.Builder" );
+        central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), optional ).ShouldNotBeNull();
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            central.WriteProjection( TestHelper.Monitor, central.FindAppContext( "Backs" )!, [] ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( "the code decides whether a secret may be missing (a nullable property), write \"$SECRET\"" ) );
+        }
+    }
+
+    [Test]
     public void a_multi_App_AppContext_keeps_its_aspects_and_an_App_value_wins_over_the_defaults()
     {
         var root = CreateRepository( _sample, "Front/Front.Builder", "Backs.Builder" );

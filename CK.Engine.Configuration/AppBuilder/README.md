@@ -320,6 +320,12 @@ A secret is never written in a configuration file: its place holds a **handle**,
 
 - **A handle is a value like another one:** in the flattened configuration it is the key `"<path>:$SECRET"` whose value
   is the name. It is projected as is in the host's `appsettings.json`.
+- **The automatic name**, `{ "$SECRET": "(auto)" }`, is resolved when the central configuration is projected in the
+  `ckonf.jsonc` of a Builder (`CentralConfiguration.WriteProjection`): the environment ("Dev" for the development, the
+  one of a deployment), the domain, then the path where the handle is written without "AppContexts"
+  (`ConfigurationSecret.TryGetAutomaticName`: `Dev:Sample:Auth3:Control:SqlServer:Databases:histoDB:ConnectionString`);
+  a handle of `"Defaults:App"` has one name for all the Apps (`Dev:Sample:Auth3:Defaults:App:...`). A chosen name shares
+  a secret. An automatic name in the `ckonf.jsonc` of a Builder without central configuration is an error.
 - **A secret of the Compile level** (a `[Compile]` property of a model, a `"$LOCK"` to `Compile` on the value) is
   resolved by the build and **its value is burnt in the binary** (`BinPathConfiguration.CompiledValues`, at the path of
   the value), never its handle: whoever has the binary has the secret, changing it needs a build (a warning says so).
@@ -346,9 +352,14 @@ A secret is never written in a configuration file: its place holds a **handle**,
 - **The code declares what is a secret:** a `ConfigurationSecretValue` property of a configuration model (the type
   says it, wherever the model is read: the sections of the configurable real objects and singletons, the anchors of
   its kind for a model that a contributor resolves, `IAppBuilderContributor.ResolveModel`),
-  `AppConfiguration.AddSecretKey( path )` for a reader that reads its keys by hand. A plain value where a
-  secret is declared is reported: the development configuration accepts it, a handle with a development default says
-  the same without the report (a known test secret, an Integrated Security connection string).
+  `AppConfiguration.AddSecretKey( path, isOptional, devDefault )` for a reader that reads its keys by hand. A plain value
+  where a secret is declared is an error, without fallback: a known, risk-free value (a test secret, an Integrated
+  Security connection string) is the development default of a handle.
+- **The code says the rest** (`AppContextConfiguration.ApplySecretDeclarations`, once the secrets are checked): the handle
+  of a nullable property is written as an optional one, the others as required ones; in the development, a handle
+  without development default receives the template of its property (`[ConfigurationDevDefault]`, its `{Domain}`,
+  `{AppContext}`, `{App}` and `{Entry}` expanded; the placeholders of an instance only in a fleet App). The sections of the
+  configurable real objects are changed at the root of the AppContext too, for the engine.
 - **An engine that needs the value at build time** (the setup of a development database) reads the whole model of a
   configurable real object in the engine run (`GenContext.TryReadBuildConfiguration`, CK.Engine.Core): a burnt secret
   comes from the `CompiledValues`, another one from the `#Dev/Secrets.json` file
@@ -356,8 +367,9 @@ A secret is never written in a configuration file: its place holds a **handle**,
   value is never projected.
 - **An optional handle**, `{ "$SECRET?": "<Name>" }`, names a secret that may be missing: the host then leaves its path
   absent, as if nothing were configured there (a one-time enlistment ticket, a feature activated by its secret). The
-  deployment, not the code, chooses it: the rules of a handle apply (`"<path>:$SECRET?"` in the flattened configuration,
-  projected as is; at the Compile level, a missing secret leaves its path absent).
+  code, not the configuration, chooses it: the Builder writes it for a nullable property, and the central configuration
+  of a solution that writes one is an error. The rules of a handle apply (`"<path>:$SECRET?"` in the flattened
+  configuration, projected as is; at the Compile level, a missing secret leaves its path absent).
 
 The Builder checks them (`AppContextConfiguration.CheckSecrets`) with the restrictions.
 

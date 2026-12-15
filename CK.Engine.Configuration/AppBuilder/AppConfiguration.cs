@@ -26,6 +26,7 @@ public sealed class AppConfiguration
     readonly HashSet<string> _burntHandles = new( StringComparer.OrdinalIgnoreCase );
     readonly HashSet<string> _runValues;
     readonly HashSet<string> _secretKeys;
+    readonly Dictionary<string, (bool IsOptional, string? DevDefault)> _secretDeclarations;
     readonly HashSet<string> _perDeploymentKeys;
     readonly HashSet<(string Kind, string Path)> _perDeploymentPartyKeys;
     readonly List<(string Title, string Markdown)> _architecture;
@@ -53,6 +54,7 @@ public sealed class AppConfiguration
         _compileKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _compileValues = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _secretKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+        _secretDeclarations = new Dictionary<string, (bool, string?)>( StringComparer.OrdinalIgnoreCase );
         _perDeploymentKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
         _perDeploymentPartyKeys = new HashSet<(string, string)>( KindPathComparer.Instance );
         _declarationKeys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -203,16 +205,33 @@ public sealed class AppConfiguration
     /// The path of the values, relative to <see cref="Configuration"/> (with ':' separators): it may contain the patterns
     /// of the configuration paths (<c>*</c> for any member, <c>[*]</c> for any item).
     /// </param>
-    public void AddSecretKey( string path )
+    /// <param name="isOptional">
+    /// Whether the secret may be missing (a nullable property): the builder writes its handle as an optional one
+    /// (<see cref="ConfigurationSecret.OptionalHandleKey"/>), the required one otherwise.
+    /// </param>
+    /// <param name="devDefault">
+    /// The template of its development default (<see cref="ConfigurationDevDefaultAttribute"/>): the builder of the
+    /// development writes it for a handle that has none.
+    /// </param>
+    public void AddSecretKey( string path, bool isOptional = false, string? devDefault = null )
     {
         Throw.CheckNotNullOrWhiteSpaceArgument( path );
         _secretKeys.Add( path );
+        _secretDeclarations[path] = (isOptional, devDefault);
     }
 
     /// <summary>
-    /// Gets the secret keys declared by <see cref="AddSecretKey(string)"/>.
+    /// Gets the secret keys declared by <see cref="AddSecretKey(string, bool, string?)"/>.
     /// </summary>
     public IReadOnlyCollection<string> SecretKeys => _secretKeys;
+
+    /// <summary>
+    /// Gets whether a secret key declared by <see cref="AddSecretKey(string, bool, string?)"/> may be missing, and the
+    /// template of its development default.
+    /// </summary>
+    /// <param name="path">The secret key.</param>
+    /// <returns>Whether it is optional and its template of development default.</returns>
+    public (bool IsOptional, string? DevDefault) GetSecretDeclaration( string path ) => _secretDeclarations.GetValueOrDefault( path );
 
     /// <summary>
     /// Declares that the values at a path are "per deployment" (see <see cref="CentralDeployment"/>): each deployment must

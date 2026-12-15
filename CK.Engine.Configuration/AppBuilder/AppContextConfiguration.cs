@@ -182,7 +182,9 @@ public sealed partial class AppContextConfiguration
     readonly NormalizedPath _builderFolder;
     // The name of the file read: "ckonf.jsonc", or "ckonf.json" (its former name).
     readonly string _fileName;
-    readonly ImmutableConfigurationSection _configuration;
+    ImmutableConfigurationSection _configuration;
+    // The configuration of the engine (Configuration), as read: ApplySecretDeclarations changes its secrets.
+    readonly JsonObject _engineRoot;
     readonly IReadOnlyList<JsonObject> _appNodes;
     readonly IReadOnlyList<AppConfiguration> _apps;
     // The sections of the configurable real objects: the root keys that are not structural.
@@ -192,6 +194,7 @@ public sealed partial class AppContextConfiguration
     AppContextConfiguration( NormalizedPath builderFolder,
                              string fileName,
                              ImmutableConfigurationSection configuration,
+                             JsonObject engineRoot,
                              IReadOnlyList<JsonObject> appNodes,
                              IReadOnlyList<AppConfiguration> apps,
                              JsonObject realObjectsNode,
@@ -200,6 +203,7 @@ public sealed partial class AppContextConfiguration
         _builderFolder = builderFolder;
         _fileName = fileName;
         _configuration = configuration;
+        _engineRoot = engineRoot;
         _appNodes = appNodes;
         _apps = apps;
         _realObjectsNode = realObjectsNode;
@@ -209,7 +213,8 @@ public sealed partial class AppContextConfiguration
     /// <summary>
     /// Gets the configuration of the AppContext: the root section (<c>"ckonf"</c>) of the "ckonf.jsonc" as the Builder read
     /// it (its <c>"$LOCK"</c> removed; the projection of the central configuration, or of a deployment's merged one, has
-    /// no <c>"$PER_DEPLOYMENT"</c> marker). The engine receives it: each App finds its section in it
+    /// no <c>"$PER_DEPLOYMENT"</c> marker; its secret handles as the code says them, see
+    /// <see cref="ApplySecretDeclarations"/>). The engine receives it: each App finds its section in it
     /// (<see cref="FindAppSection(ImmutableConfigurationSection, string)"/>).
     /// </summary>
     public ImmutableConfigurationSection Configuration => _configuration;
@@ -286,6 +291,8 @@ public sealed partial class AppContextConfiguration
         var locks = new List<ConfigurationLockEntry>();
         if( !ConfigurationLockEntry.Extract( monitor, root, section.Path, locks ) ) return null;
         if( locks.Count > 0 ) section = ImmutableConfigurationSection.CreateFromJson( section.Path, root.ToJsonString() );
+        // The engine's view, before the Apps receive the sections of the configurable real objects.
+        var engineRoot = (JsonObject)root.DeepClone();
 
         bool success = true;
         // The root keys that are not structural are the sections of the configurable real objects, by their name: the
@@ -393,6 +400,7 @@ public sealed partial class AppContextConfiguration
         return new AppContextConfiguration( builderFolder,
                                             file.LastPart,
                                             section,
+                                            engineRoot,
                                             apps.Select( a => a.Node ).ToArray(),
                                             appConfigurations,
                                             realObjectsNode,

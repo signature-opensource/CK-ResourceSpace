@@ -372,7 +372,11 @@ public sealed class CentralConfiguration
     /// Writes the "ckonf.jsonc" of the Builder of an AppContext: its entry (without its "RootPath"), completed by the
     /// contributors (<see cref="IAppBuilderContributor.ProjectFromCentral(IActivityMonitor, CentralProjectionContext)"/>),
     /// then the "Defaults:App" merged in each App (the App wins; a sealed section of it can't be redefined by an App: an
-    /// error), and the projects of each App ("AppProject" and
+    /// error). The automatic names of the secrets (<see cref="ConfigurationSecret.AutoName"/>) are resolved
+    /// (<see cref="ConfigurationSecret.TryGetAutomaticName"/>: the environment, "Dev" for the development, the domain and
+    /// the path where the handle is written, "Defaults:App:..." for one of the defaults of the Apps, shared by them); an
+    /// optional handle is an error: the code decides what is optional (the builder writes it). Then the projects of each
+    /// App ("AppProject" and
     /// "HostProject", relative to the Builder: the Builder doesn't know the domain of the solution). A root key of the
     /// central configuration that no contributor claims is an error. The file is written only when it changes.
     /// </summary>
@@ -461,14 +465,20 @@ public sealed class CentralConfiguration
         {
             if( !_perDeploymentKeys.Contains( k ) ) _perDeploymentKeys.Add( k );
         }
-        if( _appDefaults != null )
+        // The automatic names of the secrets: where they are written (the defaults of the Apps share theirs).
+        var environment = (_root["Environment"] as JsonValue)?.TryGetValue<string>( out var env ) is true ? env.TrimStart( '#' ) : "Dev";
+        success &= ResolveSecretNames( monitor, node, appContext.Name, environment, Domain, File );
+        var appDefaults = (JsonObject?)_appDefaults?.DeepClone();
+        if( appDefaults != null ) success &= ResolveSecretNames( monitor, appDefaults, "Defaults:App", environment, Domain, File );
+        if( !success ) return false;
+        if( appDefaults != null )
         {
-            if( IsSealed( _appDefaults ) )
+            if( IsSealed( appDefaults ) )
             {
                 monitor.Error( $"\"Defaults:App\" can't be sealed in '{File}': every App is a nearer level of it (seal its sections instead)." );
                 return false;
             }
-            foreach( var a in apps ) success &= Merge( monitor, a.App.Name, a.Node, _appDefaults, "" );
+            foreach( var a in apps ) success &= Merge( monitor, a.App.Name, a.Node, appDefaults, "" );
             if( !success ) return false;
         }
         if( adjust != null )
@@ -560,6 +570,45 @@ public sealed class CentralConfiguration
                         : null;
             }
         }
+    }
+
+    // Resolves the automatic names of the handles of a section ({ "$SECRET": "(auto)" }) from the path where they are
+    // written; an optional handle is an error: the code decides (the builder writes "$SECRET?" for a nullable property).
+    static bool ResolveSecretNames( IActivityMonitor monitor, JsonObject o, string path, string environment, string? domain, NormalizedPath file )
+    {
+        bool success = true;
+        foreach( var (key, value) in o.ToList() )
+        {
+            if( ConfigurationSecret.IsHandleKey( key, out var isOptional ) )
+            {
+                if( isOptional )
+                {
+                    monitor.Error( $"\"{path}:{key}\" in '{file}': the code decides whether a secret may be missing (a nullable property), write \"{ConfigurationSecret.HandleKey}\"." );
+                    success = false;
+                }
+                else if( value is JsonValue v && v.TryGetValue<string>( out var name ) && ConfigurationSecret.IsAutoName( name ) )
+                {
+                    if( ConfigurationSecret.TryGetAutomaticName( environment, domain, path, out var auto ) ) o[key] = auto;
+                    else
+                    {
+                        monitor.Error( $"The automatic name of the secret \"{path}\" in '{file}' is invalid: choose its name." );
+                        success = false;
+                    }
+                }
+            }
+            else if( value is JsonObject child )
+            {
+                success &= ResolveSecretNames( monitor, child, $"{path}:{key}", environment, domain, file );
+            }
+            else if( value is JsonArray array )
+            {
+                for( int i = 0; i < array.Count; ++i )
+                {
+                    if( array[i] is JsonObject item ) success &= ResolveSecretNames( monitor, item, $"{path}:{key}:{i}", environment, domain, file );
+                }
+            }
+        }
+        return success;
     }
 
     // The reserved key that seals a section of a "Defaults" (the ConfigurationModelReader.SealedSectionKey of
