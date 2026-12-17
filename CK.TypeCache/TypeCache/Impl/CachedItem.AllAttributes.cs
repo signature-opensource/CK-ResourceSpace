@@ -143,7 +143,7 @@ public abstract partial class CachedItem
 
             static bool CheckAttributeSuffix( IActivityMonitor monitor, Type tAttr )
             {
-                var tName = tAttr.Name.AsSpan();
+                var tName = EngineAttributeImpl.WithoutArity( tAttr.Name );
                 if( tName.Length <= 9 || !tName[^9..].SequenceEqual( "Attribute" ) )
                 {
                     monitor.Error( $"""
@@ -170,7 +170,7 @@ public abstract partial class CachedItem
                     {
                         monitor.Fatal( $"""
                                 Invalid engine type resolution: '{aqn}' for:
-                                [{attr.GetType().Name.AsSpan( ..^9 )}]
+                                [{EngineAttributeImpl.ToAttributeName( attr.GetType().Name )}]
                                 {decoratedItem}
                                 The Attribute implementation type must specialize 'EngineAttributeImpl'.
                                 """ );
@@ -182,7 +182,7 @@ public abstract partial class CachedItem
                 {
                     monitor.Fatal( $"""
                             While creating attribute implementation '{aqn}' for:
-                            [{attr.GetType().Name.AsSpan( ..^9 )}]
+                            [{EngineAttributeImpl.ToAttributeName( attr.GetType().Name )}]
                             {decoratedItem}
                             """, ex );
                     return null;
@@ -280,7 +280,7 @@ public abstract partial class CachedItem
                         if( count == 0 )
                         {
                             b.Append( " Missing a [" )
-                             .Append( parentType.Name.AsSpan( ..^9 ) )
+                             .Append( EngineAttributeImpl.ToAttributeName( parentType.Name ) )
                              .Append( "] attribute (or a specialization) above this one" );
                         }
                         b.Append( '.' );

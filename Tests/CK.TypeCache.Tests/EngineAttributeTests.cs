@@ -48,6 +48,21 @@ public class EngineAttributeTests
         }
     }
 
+    [GenericEngine<int>]
+    public class WithGenericAttribute
+    {
+    }
+
+    [Test]
+    public void a_generic_engine_attribute_is_named_without_its_arity()
+    {
+        var c = new GlobalTypeCache();
+        var t = c.Get( typeof( WithGenericAttribute ) );
+        t.TryGetAllAttributes( TestHelper.Monitor, out var attributes ).ShouldBeTrue();
+        var impl = attributes.OfType<GenericEngineAttributeImpl>().Single();
+        impl.AttributeName.ToString().ShouldBe( "GenericEngine" );
+    }
+
     [SomeEngine( "Demo" )]
     [SomeChildEngine( "Demo-1" )]
     [SomeChildEngine( "Demo-2" )]

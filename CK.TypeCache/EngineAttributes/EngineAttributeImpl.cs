@@ -37,9 +37,30 @@ public abstract class EngineAttributeImpl : IEngineAttributeImpl
     public IEngineAttribute Attribute => _attribute;
 
     /// <summary>
-    /// Gets the attribute name without "Attribute" suffix.
+    /// Gets the attribute name without "Attribute" suffix (and without the generic arity of a generic attribute:
+    /// <c>[NgRoutedComponent&lt;AppComponent&gt;]</c> is "NgRoutedComponent").
     /// </summary>
-    public ReadOnlySpan<char> AttributeName => _attribute.GetType().Name.AsSpan( ..^9 );
+    public ReadOnlySpan<char> AttributeName => ToAttributeName( _attribute.GetType().Name );
+
+    /// <summary>
+    /// Gets a type name without its generic arity ("SomeAttribute`1" is "SomeAttribute").
+    /// </summary>
+    internal static ReadOnlySpan<char> WithoutArity( string typeName )
+    {
+        var n = typeName.AsSpan();
+        int i = n.IndexOf( '`' );
+        return i >= 0 ? n[..i] : n;
+    }
+
+    /// <summary>
+    /// Gets the attribute name of an attribute type name: without its generic arity and its "Attribute" suffix (when
+    /// it has one).
+    /// </summary>
+    internal static ReadOnlySpan<char> ToAttributeName( string typeName )
+    {
+        var n = WithoutArity( typeName );
+        return n.Length > 9 && n.EndsWith( "Attribute" ) ? n[..^9] : n;
+    }
 
     /// <summary>
     /// Gets the parent attribute implementation if <see cref="Attribute"/> is a <see cref="IChildEngineAttribute{T}"/>.

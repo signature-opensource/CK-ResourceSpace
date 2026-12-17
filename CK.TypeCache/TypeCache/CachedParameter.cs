@@ -117,12 +117,7 @@ public sealed class CachedParameter
         return b;
     }
 
-    static ReadOnlySpan<char> WithoutAttributeSuffix( string n )
-    {
-        // This doesn't handle generic attributes.
-        var s = n.AsSpan();
-        return s.Length > 9 && s.EndsWith( "Attribute" ) ? s[..^9] : s;
-    }
+    static ReadOnlySpan<char> WithoutAttributeSuffix( string n ) => EngineAttributeImpl.ToAttributeName( n );
 
     /// <summary>
     /// Returns the parameter name and type.
