@@ -63,6 +63,19 @@ namespace CK.ResourceSpace.Tests
             config.RegisterPackage( TestHelper.Monitor, typeof( RequiresOptIn ), isOptional: false ).ShouldNotBeNull();
             KeptNames( config ).ShouldBe( ["OptInTarget", "OptionalRoot", "PlainTarget", "RequiresOptIn"] );
         }
+
+        [Test]
+        public void an_also_registered_type_that_is_not_a_resource_group_is_not_a_package()
+        {
+            // ServicesRoot also registers PlainService, OptionalService (optionally) and OtherService (through its attribute,
+            // the way an attribute brings the service that handles it): they are registered for other engines.
+            var config = new ResSpaceConfiguration();
+            config.RegisterPackage( TestHelper.Monitor, typeof( ServicesRoot ), isOptional: false ).ShouldNotBeNull();
+            KeptNames( config ).ShouldBe( ["ServicesRoot"] );
+
+            var closure = ResPackageClosureTests.CheckSameAsResSpace( [typeof( ServicesRoot )], [typeof( ServicesRoot )] );
+            ResPackageClosureTests.Names( closure ).ShouldBe( ["ServicesRoot"] );
+        }
     }
 }
 
@@ -81,4 +94,14 @@ namespace CK.ResourceSpace.Tests.AlsoRegister
     [EmbeddedResourceType] sealed class PlainTarget : IResourcePackage { }
     [EmbeddedResourceType, OptIn] sealed class OptInTarget : IResourcePackage { }
     [EmbeddedResourceType, Requires<OptInTarget>] sealed class RequiresOptIn : IResourcePackage { }
+
+    sealed class PlainService { }
+    sealed class OptionalService { }
+    sealed class OtherService { }
+
+    [AttributeUsage( AttributeTargets.Class ), AlsoRegisterType<OtherService>]
+    sealed class BringsOtherServiceAttribute : Attribute { }
+
+    [EmbeddedResourceType, AlsoRegisterType<PlainService>, OptionalAlsoRegisterType<OptionalService>, BringsOtherService]
+    sealed class ServicesRoot : IResourcePackage { }
 }

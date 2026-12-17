@@ -34,6 +34,10 @@ sealed partial class CoreCollector : IResPackageDescriptorRegistrar
     // The type compatibility rule (the scope of the space): see IResPackageDescriptorResolver.IsCompatible.
     internal bool IsCompatible( ICachedType type ) => _packageResolver == null || _packageResolver.IsCompatible( type );
 
+    // An also registered type is a package relation only when it is a resource group: the other ones are registered for
+    // other engines (the targets of the topology attributes are resource groups, see ResPackageRelationReader).
+    internal static bool IsResourceGroup( ICachedType type ) => typeof( IResourceGroup ).IsAssignableFrom( type.Type );
+
     // The allowed types: the other ones don't exist for this space.
     internal bool IsAllowed( ICachedType type ) => _allowedTypes == null || _allowedTypes( type );
 
@@ -444,8 +448,9 @@ sealed partial class CoreCollector : IResPackageDescriptorRegistrar
         {
             foreach( var also in p.Type.AlsoRegisterTypes )
             {
-                // An incompatible type concerns another space.
-                if( !IsCompatible( also ) ) continue;
+                // A type that is not a resource group is registered for other engines (it is not a package), and an
+                // incompatible type concerns another space.
+                if( !IsResourceGroup( also ) || !IsCompatible( also ) ) continue;
                 if( _packageIndex.TryGetValue( also, out var already ) )
                 {
                     // If the also registered package is optional, it is no more optional.
@@ -466,7 +471,7 @@ sealed partial class CoreCollector : IResPackageDescriptorRegistrar
             // opt-in type stays optional until something requires it.
             foreach( var also in p.Type.OptionalAlsoRegisterTypes )
             {
-                if( !IsCompatible( also ) || _packageIndex.ContainsKey( also ) ) continue;
+                if( !IsResourceGroup( also ) || !IsCompatible( also ) || _packageIndex.ContainsKey( also ) ) continue;
                 monitor.Debug( $"Also registering '{also}' with its own optionality because of [OptionalAlsoRegisterType<{also.Name}>] on '{p.Type}'." );
                 success &= this.RegisterPackage( monitor, also, isOptional: null ) != null;
             }

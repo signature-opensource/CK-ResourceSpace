@@ -118,6 +118,9 @@ optional one is no more optional). A package that declares a `RequiredBy` or a `
 because of it, and an `[Optional...]` reference never keeps anything. The `ICachedType.OptionalAlsoRegisterTypes` of a
 kept package are registered with their own optionality when they are not registered yet, and never promoted: an opt-in
 type stays optional until something requires it.
+Only the also registered types that are resource groups (`IResourceGroup`) are packages of the space: the other ones
+(like the service that handles an attribute of the package) are registered for other engines and the space ignores
+them, as the targets of the topology attributes are resource groups.
 A required reference to an unregistered package fails, unless a `ResSpaceConfiguration.PackageResolver` registers it.
 
 [`ResPackageClosure.Compute`](Builder/ResPackageClosure.cs) computes this set from the types alone, before any
@@ -197,9 +200,10 @@ and a type's relations may point to the types of another space. Two independent 
   `PackageResolver` is asked to resolve. An optional reference to it is ignored.
 - **The compatibility rule: what concerns the space.** [`IResPackageDescriptorResolver.IsCompatible`](Builder/ITypedResPackageResolver.cs)
   (true by default). A reference to an incompatible type (Package, Requires, RequiredBy, Children, Groups or an
-  `AlsoRegisterTypes`), optional or not, allowed or not, is silently ignored: it concerns another space. Registering an
-  incompatible type is an error. An abstraction is expanded to its registered implementations, that are compatible by
-  construction. Name based references have no type: the rule doesn't apply to them.
+  `AlsoRegisterTypes` that is a resource group), optional or not, allowed or not, is silently ignored: it concerns
+  another space. Registering an incompatible type is an error. An abstraction is expanded to its registered
+  implementations, that are compatible by construction. Name based references have no type: the rule doesn't apply to
+  them.
 
 `ResPackageClosure.Compute` takes the same rule (its `isCompatible` parameter) and stays the exact closure of the space.
 

@@ -18,8 +18,9 @@ using Ref = ResPackageDescriptor.Ref;
 ///     <item>The roots are kept.</item>
 ///     <item>
 ///     The required references of a kept package (its <see cref="ResPackageDescriptor.Package"/>, Requires, RequiredBy,
-///     Children, Groups and its <see cref="ICachedType.AlsoRegisterTypes"/>) are kept. This is "forward only": a package
-///     that declares a RequiredBy or a Groups to a kept package is not kept because of it.
+///     Children, Groups and its <see cref="ICachedType.AlsoRegisterTypes"/> that are resource groups: the other ones are
+///     registered for other engines) are kept. This is "forward only": a package that declares a RequiredBy or a Groups
+///     to a kept package is not kept because of it.
 ///     </item>
 ///     <item>
 ///     The optional references ([Optional...] variants, and the <see cref="ICachedType.OptionalAlsoRegisterTypes"/>) never
@@ -136,7 +137,8 @@ public static class ResPackageClosure
             if( !ResPackageRelationReader.Read( monitor, t, ref visitor ) ) state.Success = false;
             foreach( var also in t.AlsoRegisterTypes )
             {
-                state.Follow( "AlsoRegisterType", new Ref( also ) );
+                // A type that is not a resource group is registered for other engines: it is not a package.
+                if( CoreCollector.IsResourceGroup( also ) ) state.Follow( "AlsoRegisterType", new Ref( also ) );
             }
         }
         // A single abstraction that is unique in this closure cannot have more than one kept implementation.

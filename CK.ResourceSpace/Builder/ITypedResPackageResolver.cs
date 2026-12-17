@@ -13,9 +13,9 @@ public interface IResPackageDescriptorResolver
     /// The type compatibility rule: gets whether a type is in the scope of the space.
     /// <list type="bullet">
     ///     <item>
-    ///     A reference (Package, Requires, RequiredBy, Children, Groups, or an <see cref="ICachedType.AlsoRegisterTypes"/>)
-    ///     to an incompatible type is ignored, whether it is optional or not and whether the type is allowed or not:
-    ///     it concerns another space.
+    ///     A reference (Package, Requires, RequiredBy, Children, Groups, or an <see cref="ICachedType.AlsoRegisterTypes"/>
+    ///     that is a resource group) to an incompatible type is ignored, whether it is optional or not and whether the type
+    ///     is allowed or not: it concerns another space.
     ///     </item>
     ///     <item>Registering an incompatible type is an error.</item>
     ///     <item>
