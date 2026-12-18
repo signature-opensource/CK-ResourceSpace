@@ -168,14 +168,14 @@ A longer cycle that goes through an expanded relationship names the abstraction:
 based and generic `[Requires]`, `[RequiredBy]`, `[Children]`, `[Groups]` and `[Package]`, their `[Optional...]` variants
 and the `IResourceGroupTopologyAttribute`s. It checks what the space checks (at most one package, a target that is an
 `IResourceGroup`, a package that is an `IResourcePackage`) and hands each relation to an `IResPackageRelationVisitor`
-(a struct: no list is allocated) as a `ResRelationKind` and a `ResPackageDescriptor.Ref`.
+(a struct: no list is allocated) as a `ResRelationKind` and a `ResPackageDescriptor.Ref`, with the monitor of the read.
 
 ```csharp
 struct Requirements : IResPackageRelationVisitor
 {
     public List<ResPackageDescriptor.Ref> Requires;
-    public void OnPackage( ResPackageDescriptor.Ref package ) { }
-    public void OnRelation( ResRelationKind kind, ResPackageDescriptor.Ref target )
+    public void OnPackage( IActivityMonitor monitor, ResPackageDescriptor.Ref package ) { }
+    public void OnRelation( IActivityMonitor monitor, ResRelationKind kind, ResPackageDescriptor.Ref target )
     {
         if( kind == ResRelationKind.Requires ) Requires.Add( target );
     }
