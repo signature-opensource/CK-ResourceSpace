@@ -46,10 +46,10 @@ public sealed partial class AppContextConfiguration
                                    IEnumerable<PackageConfigurationLock> packageLocks,
                                    BuildSecrets? secrets = null )
     {
-        var r = new LockResolver( monitor, app, secrets ?? new BuildSecrets( null, "the build has no source of secrets" ) );
-        foreach( var l in app.Locks ) r.Apply( l );
-        foreach( var p in packageLocks ) r.Apply( p );
-        if( r.Success ) r.Burn();
+        var r = new LockResolver( app, secrets ?? new BuildSecrets( null, "the build has no source of secrets" ) );
+        foreach( var l in app.Locks ) r.Apply( monitor, l );
+        foreach( var p in packageLocks ) r.Apply( monitor, p );
+        if( r.Success ) r.Burn( monitor );
         return r.Success;
     }
 
@@ -71,7 +71,6 @@ public sealed partial class AppContextConfiguration
 
     sealed class LockResolver
     {
-        readonly IActivityMonitor _monitor;
         readonly AppConfiguration _app;
         readonly ImmutableConfigurationSection _root;
         readonly Dictionary<string, ConfigurationAnchor> _anchors;
@@ -99,9 +98,8 @@ public sealed partial class AppContextConfiguration
             public bool IsInit;
         }
 
-        public LockResolver( IActivityMonitor monitor, AppConfiguration app, BuildSecrets secrets )
+        public LockResolver( AppConfiguration app, BuildSecrets secrets )
         {
-            _monitor = monitor;
             _app = app;
             _secrets = secrets;
             _root = app.Configuration;
@@ -122,9 +120,9 @@ public sealed partial class AppContextConfiguration
 
         public bool Success => _success;
 
-        public void Apply( ConfigurationLockEntry l )
+        public void Apply( IActivityMonitor monitor, ConfigurationLockEntry l )
         {
-            if( !CheckEntry( _monitor, l, out var level, out var pattern ) )
+            if( !CheckEntry( monitor, l, out var level, out var pattern ) )
             {
                 _success = false;
                 return;
@@ -132,36 +130,36 @@ public sealed partial class AppContextConfiguration
             var objectPath = Relative( l.ObjectPath );
             if( objectPath == null )
             {
-                _monitor.Error( $"{l} is not in {_app}." );
+                monitor.Error( $"{l} is not in {_app}." );
                 _success = false;
                 return;
             }
             // In a party (an anchor) or in the "Defaults" of parties (their fallback): the values of the parties.
             if( _anchors.TryGetValue( objectPath, out var anchor ) )
             {
-                LockAnchor( anchor, pattern!, level, l.ToString(), null );
+                LockAnchor( monitor, anchor, pattern!, level, l.ToString(), null );
             }
             else if( _byFallback.TryGetValue( objectPath, out var anchors ) )
             {
-                foreach( var a in anchors ) LockAnchor( a, pattern!, level, l.ToString(), null );
+                foreach( var a in anchors ) LockAnchor( monitor, a, pattern!, level, l.ToString(), null );
             }
             else
             {
-                LockPlain( objectPath, pattern!, level, l.ToString() );
+                LockPlain( monitor, objectPath, pattern!, level, l.ToString() );
             }
         }
 
-        public void Apply( PackageConfigurationLock p )
+        public void Apply( IActivityMonitor monitor, PackageConfigurationLock p )
         {
             var source = $"[ConfigurationLock( \"{p.Attribute.Path}\" )] of '{p.TypeName}'";
             var parts = p.Attribute.Path?.Split( ':', 2 );
             if( parts == null || parts.Length != 2 || parts[0].Length == 0 )
             {
-                _monitor.Error( $"Invalid {source}: its path is the section kind, then the path in the section of the type (\"OpenedRemoteTemplate:AutoTrustKey\")." );
+                monitor.Error( $"Invalid {source}: its path is the section kind, then the path in the section of the type (\"OpenedRemoteTemplate:AutoTrustKey\")." );
                 _success = false;
                 return;
             }
-            if( !_app.CheckSectionKind( _monitor, parts[0], source ) )
+            if( !_app.CheckSectionKind( monitor, parts[0], source ) )
             {
                 _success = false;
                 return;
@@ -169,7 +167,7 @@ public sealed partial class AppContextConfiguration
             var level = p.Attribute.Level;
             if( !Enum.IsDefined( level ) )
             {
-                _monitor.Error( $"Invalid level in {source}." );
+                monitor.Error( $"Invalid level in {source}." );
                 _success = false;
                 return;
             }
@@ -178,25 +176,25 @@ public sealed partial class AppContextConfiguration
             {
                 if( !ConfigurationPathPattern.TryParse( $"{section}:{parts[1]}", out var pattern, out var error ) )
                 {
-                    _monitor.Error( $"Invalid {source}: {error}." );
+                    monitor.Error( $"Invalid {source}: {error}." );
                     _success = false;
                     return;
                 }
                 if( p.Attribute.Value != null && (level != ConfigurationLevel.Compile || !pattern.IsLiteral) )
                 {
-                    _monitor.Error( $"Invalid {source}: a required value is a Compile restriction of one value (no wildcard)." );
+                    monitor.Error( $"Invalid {source}: a required value is a Compile restriction of one value (no wildcard)." );
                     _success = false;
                     return;
                 }
                 foreach( var a in _anchors.Values.Where( a => a.Kinds.Contains( parts[0] ) ) )
                 {
-                    LockAnchor( a, pattern, level, source, p.Attribute.Value );
+                    LockAnchor( monitor, a, pattern, level, source, p.Attribute.Value );
                 }
             }
         }
 
         // The values of a party: its own ones, otherwise the ones of its first fallback that has them.
-        void LockAnchor( ConfigurationAnchor anchor, ConfigurationPathPattern pattern, ConfigurationLevel level, string source, string? required )
+        void LockAnchor( IActivityMonitor monitor, ConfigurationAnchor anchor, ConfigurationPathPattern pattern, ConfigurationLevel level, string source, string? required )
         {
             var candidates = new List<string>();
             var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -213,7 +211,7 @@ public sealed partial class AppContextConfiguration
             {
                 if( !pattern.IsLiteral )
                 {
-                    _monitor.Warn( $"{source} matches no value of '{_root.Path}:{anchor.Path}'." );
+                    monitor.Warn( $"{source} matches no value of '{_root.Path}:{anchor.Path}'." );
                     return;
                 }
                 candidates.Add( pattern.Text );
@@ -247,29 +245,29 @@ public sealed partial class AppContextConfiguration
                 {
                     if( ownHandle != null )
                     {
-                        _monitor.Error( $"\"{_root.Path}:{full}\" is the secret '{ownHandle}': {source} requires '{required}' here." );
+                        monitor.Error( $"\"{_root.Path}:{full}\" is the secret '{ownHandle}': {source} requires '{required}' here." );
                         _success = false;
                         continue;
                     }
                     if( own != null && !own.Equals( required, StringComparison.OrdinalIgnoreCase ) )
                     {
-                        _monitor.Error( $"\"{_root.Path}:{full}\" is '{own}': {source} requires '{required}' here." );
+                        monitor.Error( $"\"{_root.Path}:{full}\" is '{own}': {source} requires '{required}' here." );
                         _success = false;
                         continue;
                     }
                     if( own == null && (resolved != null || resolvedHandle != null) && !required.Equals( resolved, StringComparison.OrdinalIgnoreCase ) )
                     {
-                        _monitor.Info( $"\"{_root.Path}:{full}\" would be '{resolved ?? $"the secret '{resolvedHandle}'"}' (a \"Defaults\" above it): {source} requires '{required}' here." );
+                        monitor.Info( $"\"{_root.Path}:{full}\" would be '{resolved ?? $"the secret '{resolvedHandle}'"}' (a \"Defaults\" above it): {source} requires '{required}' here." );
                     }
                     resolved = required;
                     resolvedHandle = null;
                 }
-                isInit |= Record( full, level, resolved, resolvedHandle, required != null, source );
+                isInit |= Record( monitor, full, level, resolved, resolvedHandle, required != null, source );
             }
             if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( Combine( anchor.Path, pattern.Text ) );
         }
 
-        void LockPlain( string objectPath, ConfigurationPathPattern pattern, ConfigurationLevel level, string source )
+        void LockPlain( IActivityMonitor monitor, string objectPath, ConfigurationPathPattern pattern, ConfigurationLevel level, string source )
         {
             var candidates = new List<string>();
             var s = Section( objectPath );
@@ -284,7 +282,7 @@ public sealed partial class AppContextConfiguration
             {
                 if( !pattern.IsLiteral )
                 {
-                    _monitor.Warn( $"{source} matches no value." );
+                    monitor.Warn( $"{source} matches no value." );
                     return;
                 }
                 candidates.Add( pattern.Text );
@@ -293,13 +291,13 @@ public sealed partial class AppContextConfiguration
             foreach( var c in candidates )
             {
                 var full = Combine( objectPath, c );
-                isInit |= Record( full, level, Value( full ), Handle( full ), false, source );
+                isInit |= Record( monitor, full, level, Value( full ), Handle( full ), false, source );
             }
             if( isInit && level == ConfigurationLevel.Compile ) _hostLocks.Add( Combine( objectPath, pattern.Text ) );
         }
 
         // Returns true when the value is an Init value of the host (not a compile key).
-        bool Record( string path, ConfigurationLevel level, string? value, SecretHandle? handle, bool isRequired, string source )
+        bool Record( IActivityMonitor monitor, string path, ConfigurationLevel level, string? value, SecretHandle? handle, bool isRequired, string source )
         {
             ConfigurationLevel capability;
             bool isInit = false;
@@ -316,13 +314,13 @@ public sealed partial class AppContextConfiguration
             }
             else
             {
-                _monitor.Error( $"{source} locks \"{_root.Path}:{path}\" that no code declares (the sections read at start are declared by the packages): it can't be locked." );
+                monitor.Error( $"{source} locks \"{_root.Path}:{path}\" that no code declares (the sections read at start are declared by the packages): it can't be locked." );
                 _success = false;
                 return false;
             }
             if( level > capability )
             {
-                _monitor.Error( $"{source} restricts \"{_root.Path}:{path}\" to {level}: its code supports {capability} only (a restriction lowers a level, never raises it)." );
+                monitor.Error( $"{source} restricts \"{_root.Path}:{path}\" to {level}: its code supports {capability} only (a restriction lowers a level, never raises it)." );
                 _success = false;
                 return false;
             }
@@ -343,14 +341,14 @@ public sealed partial class AppContextConfiguration
             return isInit;
         }
 
-        public void Burn()
+        public void Burn( IActivityMonitor monitor )
         {
             var b = _app.BinPathConfiguration;
             // The Compile values of the models: the run time reads them from the generated code. A secret is resolved
             // by the build: its value is burnt.
             foreach( var path in _app.CompileValues.Order( StringComparer.OrdinalIgnoreCase ) )
             {
-                if( Section( path ) is { } s ) BurnLeaves( b, path, s );
+                if( Section( path ) is { } s ) BurnLeaves( monitor, b, path, s );
             }
             foreach( var (path, l) in _locked.OrderBy( kv => kv.Key, StringComparer.OrdinalIgnoreCase ) )
             {
@@ -358,7 +356,7 @@ public sealed partial class AppContextConfiguration
                 if( l.Handle is SecretHandle h )
                 {
                     _app.AddBurntHandle( $"{path}:{h.Key}" );
-                    if( _secrets.TryResolve( _monitor, path, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, h.DevDefault, out var secret, ref _success ) )
+                    if( _secrets.TryResolve( monitor, path, h.Name, h.Key == ConfigurationSecret.OptionalHandleKey, h.DevDefault, out var secret, ref _success ) )
                     {
                         b.CompiledValues[path] = secret;
                     }
@@ -374,7 +372,7 @@ public sealed partial class AppContextConfiguration
             }
         }
 
-        void BurnLeaves( BinPathConfiguration b, string path, ImmutableConfigurationSection s )
+        void BurnLeaves( IActivityMonitor monitor, BinPathConfiguration b, string path, ImmutableConfigurationSection s )
         {
             if( s.Value != null )
             {
@@ -384,14 +382,14 @@ public sealed partial class AppContextConfiguration
                 {
                     _app.AddBurntHandle( path );
                     var devDefault = Value( Combine( valuePath, ConfigurationSecret.DevDefaultKey ) );
-                    if( _secrets.TryResolve( _monitor, valuePath, s.Value, isOptional, devDefault, out var secret, ref _success ) )
+                    if( _secrets.TryResolve( monitor, valuePath, s.Value, isOptional, devDefault, out var secret, ref _success ) )
                     {
                         b.CompiledValues[valuePath] = secret;
                     }
                 }
                 else if( !ConfigurationSecret.IsDevDefaultPath( path, out _ ) ) b.CompiledValues[path] = s.Value;
             }
-            foreach( var c in s.GetChildren() ) BurnLeaves( b, Combine( path, c.Key ), c );
+            foreach( var c in s.GetChildren() ) BurnLeaves( monitor, b, Combine( path, c.Key ), c );
         }
 
         bool IsCompileKey( string path ) => _app.CompileKeys.Any( k => IsUnder( path, k ) );

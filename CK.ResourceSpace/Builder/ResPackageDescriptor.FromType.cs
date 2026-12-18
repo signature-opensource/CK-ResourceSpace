@@ -35,9 +35,9 @@ public sealed partial class ResPackageDescriptor
 
         public RelationCollector( ResPackageDescriptor d ) => _d = d;
 
-        public void OnPackage( Ref package ) => _d._package = package;
+        public void OnPackage( IActivityMonitor monitor, Ref package ) => _d._package = package;
 
-        public void OnRelation( ResRelationKind kind, Ref target )
+        public void OnRelation( IActivityMonitor monitor, ResRelationKind kind, Ref target )
         {
             switch( kind )
             {

@@ -281,11 +281,11 @@ public sealed partial class AppContextConfiguration
                 // A secret of a configurable real object: its section is at the root of the AppContext for the engine.
                 var first = d.Pattern.Split( ':' )[0];
                 bool isRealObject = d.ObjectPath.Length == 0 && _realObjectsNode.Any( kv => kv.Key.Equals( first, StringComparison.OrdinalIgnoreCase ) );
-                var context = new SecretContext( monitor, d.Pattern, d.IsOptional, isDeployment ? null : d.DevDefault, domain, appContextName,
+                var context = new SecretContext( d.Pattern, d.IsOptional, isDeployment ? null : d.DevDefault, domain, appContextName,
                                                  isRealObject ? null : app.Name, instances != null );
-                changed |= context.Apply( Navigate( node, d.ObjectPath ), "" );
-                if( isRealObject ) engineChanged |= context.Apply( _engineRoot, "" );
-                else if( engineApp != null ) engineChanged |= context.Apply( Navigate( engineApp, d.ObjectPath ), "" );
+                changed |= context.Apply( monitor, Navigate( node, d.ObjectPath ), "" );
+                if( isRealObject ) engineChanged |= context.Apply( monitor, _engineRoot, "" );
+                else if( engineApp != null ) engineChanged |= context.Apply( monitor, Navigate( engineApp, d.ObjectPath ), "" );
                 success &= context.Success;
             }
             if( changed ) app.Configuration = ImmutableConfigurationSection.CreateFromJson( app.Configuration.Path, node.ToJsonString() );
@@ -314,7 +314,6 @@ public sealed partial class AppContextConfiguration
     // The application of a secret declaration to the handles that its pattern names exactly (below an object).
     sealed class SecretContext
     {
-        readonly IActivityMonitor _monitor;
         readonly string[] _pattern;
         readonly ConfigurationPathPattern? _parsed;
         readonly bool _isOptional;
@@ -325,9 +324,8 @@ public sealed partial class AppContextConfiguration
         readonly bool _isFleet;
         readonly int _entryIndex;
 
-        public SecretContext( IActivityMonitor monitor, string pattern, bool isOptional, string? devDefault, string? domain, string appContext, string? app, bool isFleet )
+        public SecretContext( string pattern, bool isOptional, string? devDefault, string? domain, string appContext, string? app, bool isFleet )
         {
-            _monitor = monitor;
             _pattern = pattern.Split( ':' );
             ConfigurationPathPattern.TryParse( pattern, out _parsed, out _ );
             _isOptional = isOptional;
@@ -342,32 +340,32 @@ public sealed partial class AppContextConfiguration
 
         public bool Success { get; private set; }
 
-        public bool Apply( JsonObject? o, string path )
+        public bool Apply( IActivityMonitor monitor, JsonObject? o, string path )
         {
             if( o == null || _parsed == null ) return false;
             bool changed = false;
             var segments = path.Length == 0 ? 0 : path.Split( ':' ).Length;
             if( segments == _pattern.Length )
             {
-                if( _parsed.Covers( path ) ) changed |= ApplyHandle( o, path );
+                if( _parsed.Covers( path ) ) changed |= ApplyHandle( monitor, o, path );
                 return changed;
             }
             foreach( var (key, value) in o.ToList() )
             {
                 var childPath = path.Length == 0 ? key : $"{path}:{key}";
-                if( value is JsonObject child ) changed |= Apply( child, childPath );
+                if( value is JsonObject child ) changed |= Apply( monitor, child, childPath );
                 else if( value is JsonArray array )
                 {
                     for( int i = 0; i < array.Count; ++i )
                     {
-                        if( array[i] is JsonObject item ) changed |= Apply( item, $"{childPath}:{i}" );
+                        if( array[i] is JsonObject item ) changed |= Apply( monitor, item, $"{childPath}:{i}" );
                     }
                 }
             }
             return changed;
         }
 
-        bool ApplyHandle( JsonObject o, string path )
+        bool ApplyHandle( IActivityMonitor monitor, JsonObject o, string path )
         {
             var handle = o.FirstOrDefault( kv => ConfigurationSecret.IsHandleKey( kv.Key, out _ ) );
             if( handle.Key == null ) return false;
@@ -385,7 +383,7 @@ public sealed partial class AppContextConfiguration
                 var value = ConfigurationSecret.ExpandDevDefault( _devDefault, _domain, _appContext, _app, entry );
                 if( !_isFleet && ConfigurationTemplate.HasPlaceholder( value ) )
                 {
-                    _monitor.Error( $"The development default '{_devDefault}' of the secret '{path}' has a placeholder of an instance: only a fleet App uses them." );
+                    monitor.Error( $"The development default '{_devDefault}' of the secret '{path}' has a placeholder of an instance: only a fleet App uses them." );
                     Success = false;
                 }
                 else

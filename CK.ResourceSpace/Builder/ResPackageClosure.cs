@@ -77,7 +77,7 @@ public static class ResPackageClosure
         Throw.CheckNotNullArgument( candidates );
         Throw.CheckNotNullArgument( isRoot );
 
-        var state = new State( monitor, typeCache, isCompatible, isUnique );
+        var state = new State( typeCache, isCompatible, isUnique );
         var resourceGroup = typeof( IResourceGroup );
         foreach( var c in candidates )
         {
@@ -138,7 +138,7 @@ public static class ResPackageClosure
             foreach( var also in t.AlsoRegisterTypes )
             {
                 // A type that is not a resource group is registered for other engines: it is not a package.
-                if( CoreCollector.IsResourceGroup( also ) ) state.Follow( "AlsoRegisterType", new Ref( also ) );
+                if( CoreCollector.IsResourceGroup( also ) ) state.Follow( monitor, "AlsoRegisterType", new Ref( also ) );
             }
         }
         // A single abstraction that is unique in this closure cannot have more than one kept implementation.
@@ -155,7 +155,6 @@ public static class ResPackageClosure
 
     sealed class State
     {
-        readonly IActivityMonitor _monitor;
         readonly GlobalTypeCache _typeCache;
         readonly Func<ICachedType, bool>? _isCompatible;
         readonly Func<ICachedType, bool>? _isUnique;
@@ -167,9 +166,8 @@ public static class ResPackageClosure
         public ICachedType? Current;
         public bool Success = true;
 
-        public State( IActivityMonitor monitor, GlobalTypeCache typeCache, Func<ICachedType, bool>? isCompatible, Func<ICachedType, bool>? isUnique )
+        public State( GlobalTypeCache typeCache, Func<ICachedType, bool>? isCompatible, Func<ICachedType, bool>? isUnique )
         {
-            _monitor = monitor;
             _typeCache = typeCache;
             _isCompatible = isCompatible;
             _isUnique = isUnique;
@@ -179,7 +177,7 @@ public static class ResPackageClosure
 
         public bool IsUnique( ICachedType abstraction ) => _isUnique == null || _isUnique( abstraction );
 
-        public void Follow( string relName, Ref r )
+        public void Follow( IActivityMonitor monitor, string relName, Ref r )
         {
             Throw.DebugAssert( r.IsValid && !r.IsOptional && Current != null );
             object key = r._ref is Type t ? _typeCache.Get( t ) : r._ref;
@@ -188,7 +186,7 @@ public static class ResPackageClosure
             if( !Index.TryGetValue( key, out var target ) )
             {
                 if( key is ICachedType abstraction
-                    && abstraction.TryGetMapping( _monitor, out var mapping )
+                    && abstraction.TryGetMapping( monitor, out var mapping )
                     && mapping.IsKey
                     && typeof( IResourceGroup ).IsAssignableFrom( abstraction.Type ) )
                 {
@@ -196,7 +194,7 @@ public static class ResPackageClosure
                     {
                         if( relName == "Package" )
                         {
-                            _monitor.Error( $"The package of '{Current.CSharpName}' cannot be '{abstraction.CSharpName}' that is a multiple abstraction." );
+                            monitor.Error( $"The package of '{Current.CSharpName}' cannot be '{abstraction.CSharpName}' that is a multiple abstraction." );
                             Success = false;
                         }
                         // A reference to a multiple abstraction never keeps a package.
@@ -216,7 +214,7 @@ public static class ResPackageClosure
                             return;
                         }
                     }
-                    target = ResolveSingle( abstraction );
+                    target = ResolveSingle( monitor, abstraction );
                     if( target == null )
                     {
                         Success = false;
@@ -225,7 +223,7 @@ public static class ResPackageClosure
                 }
                 else
                 {
-                    _monitor.Error( $"'{Current.CSharpName}' references '{r.FullName}' ({relName}) that is not a candidate package." );
+                    monitor.Error( $"'{Current.CSharpName}' references '{r.FullName}' ({relName}) that is not a candidate package." );
                     Success = false;
                     return;
                 }
@@ -233,7 +231,7 @@ public static class ResPackageClosure
             if( Result.Add( target ) ) Queue.Enqueue( target );
         }
 
-        ICachedType? ResolveSingle( ICachedType key )
+        ICachedType? ResolveSingle( IActivityMonitor monitor, ICachedType key )
         {
             SingleImplementations.TryGetValue( key, out var implementations );
             if( implementations != null )
@@ -241,14 +239,14 @@ public static class ResPackageClosure
                 var roots = implementations.Where( Roots.Contains ).ToList();
                 if( roots.Count == 1 ) return roots[0];
                 if( roots.Count == 0 && implementations.Count == 1 ) return implementations[0];
-                _monitor.Error( $"""
+                monitor.Error( $"""
                     Ambiguous single abstraction '{key.CSharpName}' referenced by '{Current!.CSharpName}': it is implemented by '{implementations.Select( i => i.CSharpName ).Order().Concatenate( "', '" )}' and {(roots.Count == 0 ? "none of them is" : $"{roots.Count} of them are")} a root.
                     Exactly one implementation must be a root, or be the only candidate.
                     """ );
             }
             else
             {
-                _monitor.Error( $"No candidate package implements '{key.CSharpName}' (a single abstraction) referenced by '{Current!.CSharpName}'." );
+                monitor.Error( $"No candidate package implements '{key.CSharpName}' (a single abstraction) referenced by '{Current!.CSharpName}'." );
             }
             return null;
         }
@@ -260,11 +258,11 @@ public static class ResPackageClosure
 
         public Follower( State state ) => _state = state;
 
-        public void OnPackage( Ref package ) => _state.Follow( "Package", package );
+        public void OnPackage( IActivityMonitor monitor, Ref package ) => _state.Follow( monitor, "Package", package );
 
-        public void OnRelation( ResRelationKind kind, Ref target )
+        public void OnRelation( IActivityMonitor monitor, ResRelationKind kind, Ref target )
         {
-            if( !target.IsOptional ) _state.Follow( kind.ToString(), target );
+            if( !target.IsOptional ) _state.Follow( monitor, kind.ToString(), target );
         }
     }
 }

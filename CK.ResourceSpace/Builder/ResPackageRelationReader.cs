@@ -41,15 +41,17 @@ public interface IResPackageRelationVisitor
     /// <summary>
     /// Called once (after the relations) if the type declares its package.
     /// </summary>
+    /// <param name="monitor">The monitor of the read.</param>
     /// <param name="package">The package reference.</param>
-    void OnPackage( Ref package );
+    void OnPackage( IActivityMonitor monitor, Ref package );
 
     /// <summary>
     /// Called for each relation. <see cref="Ref.IsOptional"/> is true for the [Optional...] variants.
     /// </summary>
+    /// <param name="monitor">The monitor of the read.</param>
     /// <param name="kind">The relation kind.</param>
     /// <param name="target">The related package reference.</param>
-    void OnRelation( ResRelationKind kind, Ref target );
+    void OnRelation( IActivityMonitor monitor, ResRelationKind kind, Ref target );
 }
 
 /// <summary>
@@ -121,14 +123,14 @@ public static class ResPackageRelationReader
         foreach( var a in type.AttributesData )
         {
             Type aType = a.AttributeType;
-            if( aType == typeof( RequiresAttribute ) ) HandleMultiName( a, ResRelationKind.Requires, false, ref visitor );
-            else if( aType == typeof( OptionalRequiresAttribute ) ) HandleMultiName( a, ResRelationKind.Requires, true, ref visitor );
-            else if( aType == typeof( RequiredByAttribute ) ) HandleMultiName( a, ResRelationKind.RequiredBy, false, ref visitor );
-            else if( aType == typeof( OptionalRequiredByAttribute ) ) HandleMultiName( a, ResRelationKind.RequiredBy, true, ref visitor );
-            else if( aType == typeof( GroupsAttribute ) ) HandleMultiName( a, ResRelationKind.Groups, false, ref visitor );
-            else if( aType == typeof( OptionalGroupsAttribute ) ) HandleMultiName( a, ResRelationKind.Groups, true, ref visitor );
-            else if( aType == typeof( ChildrenAttribute ) ) HandleMultiName( a, ResRelationKind.Children, false, ref visitor );
-            else if( aType == typeof( OptionalChildrenAttribute ) ) HandleMultiName( a, ResRelationKind.Children, true, ref visitor );
+            if( aType == typeof( RequiresAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.Requires, false, ref visitor );
+            else if( aType == typeof( OptionalRequiresAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.Requires, true, ref visitor );
+            else if( aType == typeof( RequiredByAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.RequiredBy, false, ref visitor );
+            else if( aType == typeof( OptionalRequiredByAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.RequiredBy, true, ref visitor );
+            else if( aType == typeof( GroupsAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.Groups, false, ref visitor );
+            else if( aType == typeof( OptionalGroupsAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.Groups, true, ref visitor );
+            else if( aType == typeof( ChildrenAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.Children, false, ref visitor );
+            else if( aType == typeof( OptionalChildrenAttribute ) ) HandleMultiName( monitor, a, ResRelationKind.Children, true, ref visitor );
             else if( aType == typeof( PackageAttribute ) )
             {
                 ++packageCount;
@@ -146,7 +148,7 @@ public static class ResPackageRelationReader
                 {
                     foreach( var t in aType.GetGenericArguments() )
                     {
-                        visitor.OnRelation( relation.Kind, new Ref( t, relation.Optional ) );
+                        visitor.OnRelation( monitor, relation.Kind, new Ref( t, relation.Optional ) );
                     }
                 }
             }
@@ -186,12 +188,12 @@ public static class ResPackageRelationReader
         }
         else if( package.IsValid )
         {
-            visitor.OnPackage( package );
+            visitor.OnPackage( monitor, package );
         }
         return success;
     }
 
-    static void HandleMultiName<TVisitor>( CustomAttributeData a, ResRelationKind kind, bool optional, ref TVisitor visitor )
+    static void HandleMultiName<TVisitor>( IActivityMonitor monitor, CustomAttributeData a, ResRelationKind kind, bool optional, ref TVisitor visitor )
         where TVisitor : struct, IResPackageRelationVisitor
     {
         // The params string[] constructor argument is a ReadOnlyCollection<CustomAttributeTypedArgument>.
@@ -200,7 +202,7 @@ public static class ResPackageRelationReader
         {
             foreach( var name in ((string)n.Value!).Split( ',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries ) )
             {
-                visitor.OnRelation( kind, new Ref( name, optional ) );
+                visitor.OnRelation( monitor, kind, new Ref( name, optional ) );
             }
         }
     }
@@ -225,7 +227,7 @@ public static class ResPackageRelationReader
             }
             else
             {
-                visitor.OnRelation( kind, new Ref( t, optional ) );
+                visitor.OnRelation( monitor, kind, new Ref( t, optional ) );
             }
         }
         return success;
