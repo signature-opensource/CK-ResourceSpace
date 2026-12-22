@@ -19,6 +19,18 @@ public class SpaceKindsTests
     [AttributeUsage( AttributeTargets.Class, Inherited = false )]
     sealed class WebPackageAttribute : Attribute, IWebSpaceKindAttribute { }
 
+    // Not a space kind (it extends another interface): its attributes are in the script space.
+    public interface IScriptPackageAttribute : IScriptSpaceKindAttribute, IComparable { }
+
+    [AttributeUsage( AttributeTargets.Class, Inherited = false )]
+    sealed class OtherScriptPackageAttribute : Attribute, IScriptPackageAttribute
+    {
+        public int CompareTo( object? obj ) => 0;
+    }
+
+    [OtherScriptPackage]
+    sealed class OtherScriptPackage { }
+
     [ScriptPackage]
     class ScriptPackage { }
 
@@ -38,5 +50,8 @@ public class SpaceKindsTests
         cache.Get( typeof( WebPackage ) ).GetSpaceKinds().ShouldBe( [typeof( IWebSpaceKindAttribute ), typeof( IScriptSpaceKindAttribute )], ignoreOrder: true );
         cache.Get( typeof( DerivedFromScriptPackage ) ).GetSpaceKinds().ShouldBeEmpty();
         cache.Get( typeof( InNoSpace ) ).GetSpaceKinds().ShouldBeEmpty();
+        cache.Get( typeof( OtherScriptPackage ) ).GetSpaceKinds().ShouldBe( [typeof( IScriptSpaceKindAttribute )] );
+        CachedTypeExtensions.IsSpaceKind( typeof( IScriptPackageAttribute ) ).ShouldBeFalse();
+        CachedTypeExtensions.IsSpaceKind( typeof( IWebSpaceKindAttribute ) ).ShouldBeTrue();
     }
 }

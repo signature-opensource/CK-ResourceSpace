@@ -1,6 +1,7 @@
 using CK.Core;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace CK.TypeCache;
 
@@ -10,7 +11,19 @@ namespace CK.TypeCache;
 public static class CachedTypeExtensions
 {
     /// <summary>
-    /// Gets the space kinds of a type: the interfaces that extend <see cref="ISpaceKindAttribute"/> and that its own
+    /// Gets whether a type is a space kind: an interface that extends <see cref="ISpaceKindAttribute"/> and only space kinds
+    /// (a pure marker). An interface that also extends another one (CK.TypeScript's <c>ITypeScriptGroupOrPackageAttribute</c>
+    /// is an <c>IEngineAttribute</c>) is not a space kind: the attributes that implement it are in the spaces that it extends.
+    /// </summary>
+    /// <param name="t">The type.</param>
+    /// <returns>True when the type is a space kind.</returns>
+    public static bool IsSpaceKind( Type t ) => t.IsInterface
+                                                && t != typeof( ISpaceKindAttribute )
+                                                && typeof( ISpaceKindAttribute ).IsAssignableFrom( t )
+                                                && t.GetInterfaces().All( b => b == typeof( ISpaceKindAttribute ) || IsSpaceKind( b ) );
+
+    /// <summary>
+    /// Gets the space kinds of a type: the space kinds (see <see cref="IsSpaceKind(Type)"/>) that its own
     /// attributes implement (the attributes of its base types and of its interfaces don't count: each type states its own
     /// spaces). A space kind that extends another one brings it (an Angular type is a TypeScript type).
     /// </summary>
@@ -23,7 +36,7 @@ public static class CachedTypeExtensions
         {
             foreach( var i in a.AttributeType.GetInterfaces() )
             {
-                if( i != typeof( ISpaceKindAttribute ) && typeof( ISpaceKindAttribute ).IsAssignableFrom( i ) )
+                if( IsSpaceKind( i ) )
                 {
                     (kinds ??= new HashSet<Type>()).Add( i );
                 }
