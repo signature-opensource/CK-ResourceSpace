@@ -19,9 +19,11 @@ namespace CK.Setup;
 ///   of its parent.
 ///   </item>
 ///   <item>
-///   Its other types are the ones of its <see cref="Types"/> (not packages) and what its members include: the
-///   <c>[AlsoRegisterType]</c> of its members are members (the services, the real objects of its parent are not its own).
+///   Its other types are the ones of its parent minus its <see cref="ExcludedTypes"/>. A set with configurable roots
+///   (its <see cref="RootSectionKind"/>: a client) has only the ones of its <see cref="Types"/>: the services and the real
+///   objects of its parent are not its own.
 ///   </item>
+///   <item>The <c>[AlsoRegisterType]</c> of its members are members.</item>
 ///   <item>
 ///   Its <see cref="Types"/> and its roots propagate upward: they are types of the BinPath and roots of its parent.
 ///   </item>
