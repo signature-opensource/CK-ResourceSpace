@@ -2,6 +2,7 @@ using CK.Core;
 using CK.Setup;
 using NUnit.Framework;
 using Shouldly;
+using System.Collections.Generic;
 using System.Xml.Linq;
 using static CK.Testing.MonitorTestHelper;
 
@@ -19,12 +20,19 @@ public class TypeSetConfigurationTests
         var s = new TypeSetConfiguration( "$Party" ) { Parent = "Root" };
         s.Types.Add( typeof( SomeType ) );
         s.ExcludedTypes.Add( typeof( SpecializedType ) );
+        s.Assemblies.Add( "Acme.Front" );
+        s.RootSectionKind = "Client";
+        s.DeclaredKeys.Add( "NgApp", true );
+        s.DeclaredKeys.Add( "NgApp:Option", false );
         c.FirstBinPath.AddTypeSet( new TypeSetConfiguration( "Root" ) );
         c.FirstBinPath.AddTypeSet( s );
         var xml = c.ToXml();
         var back = new EngineConfiguration( xml ).FirstBinPath.FindTypeSet( "$Party" ).ShouldNotBeNull();
         back.Types.ShouldBe( [typeof( SomeType )] );
         back.ExcludedTypes.ShouldBe( [typeof( SpecializedType )] );
+        back.Assemblies.ShouldBe( ["Acme.Front"] );
+        back.RootSectionKind.ShouldBe( "Client" );
+        back.DeclaredKeys.ShouldBe( new Dictionary<string, bool> { { "NgApp", true }, { "NgApp:Option", false } }, ignoreOrder: true );
         back.SetEquals( s ).ShouldBeTrue();
         back.GetContentHashCode().ShouldBe( s.GetContentHashCode() );
         XElement.DeepEquals( new EngineConfiguration( xml ).ToXml(), xml ).ShouldBeTrue();
@@ -104,5 +112,47 @@ public class TypeSetConfigurationTests
             texts.ShouldContain( t => t.Contains( "must be a type name" ) );
             texts.ShouldContain( t => t.Contains( "the exclusions apply downward" ) );
         }
+    }
+
+    [Test]
+    public void TryRead_reads_the_assembly_globs_of_the_Types_only()
+    {
+        var client = ImmutableConfigurationSection.CreateFromJson( "App", """{ "Types": [ "*, Acme.Front", " * , Acme.Other " ] }""" );
+        var c = TypeSetConfiguration.TryRead( TestHelper.Monitor, "App", client ).ShouldNotBeNull();
+        c.Types.ShouldBeEmpty();
+        c.Assemblies.ShouldBe( ["Acme.Front", "Acme.Other"], ignoreOrder: true );
+
+        var bad = ImmutableConfigurationSection.CreateFromJson( "App", """{ "ExcludedTypes": [ "*, Acme.Front" ] }""" );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            TypeSetConfiguration.TryRead( TestHelper.Monitor, "App", bad ).ShouldBeNull();
+            texts.ShouldContain( t => t.Contains( "a set accepts \"*, Assembly\" in its \"Types\" only" ) );
+        }
+    }
+
+    [Test]
+    public void ReadDeclaredKeys_reads_the_declarations_and_the_options()
+    {
+        var client = ImmutableConfigurationSection.CreateFromJson( "App", """
+            {
+              "Types": [ "*, Acme.Front" ],
+              "TypeScript": true,
+              "Hosting": false,
+              "NgApp": { "DevServerPort": 4201, "Option": true, "Other": false, "Sub": { "X": 1 } },
+              "Name": "not a declaration"
+            }
+            """ );
+        var c = new TypeSetConfiguration( "App" );
+        c.ReadDeclaredKeys( client, "Client" );
+        c.RootSectionKind.ShouldBe( "Client" );
+        c.DeclaredKeys.ShouldBe( new Dictionary<string, bool>
+        {
+            { "TypeScript", true },
+            { "Hosting", false },
+            { "NgApp", true },
+            { "NgApp:Option", true },
+            { "NgApp:Other", false },
+            { "NgApp:Sub", true }
+        }, ignoreOrder: true );
     }
 }
