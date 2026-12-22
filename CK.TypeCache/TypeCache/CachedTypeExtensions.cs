@@ -10,6 +10,31 @@ namespace CK.TypeCache;
 public static class CachedTypeExtensions
 {
     /// <summary>
+    /// Gets the space kinds of a type: the interfaces that extend <see cref="ISpaceKindAttribute"/> and that its own
+    /// attributes implement (the attributes of its base types and of its interfaces don't count: each type states its own
+    /// spaces). A space kind that extends another one brings it (an Angular type is a TypeScript type).
+    /// </summary>
+    /// <param name="type">This type.</param>
+    /// <returns>The space kinds of the type (empty for a type in no space).</returns>
+    public static IReadOnlySet<Type> GetSpaceKinds( this ICachedType type )
+    {
+        HashSet<Type>? kinds = null;
+        foreach( var a in type.AttributesData )
+        {
+            foreach( var i in a.AttributeType.GetInterfaces() )
+            {
+                if( i != typeof( ISpaceKindAttribute ) && typeof( ISpaceKindAttribute ).IsAssignableFrom( i ) )
+                {
+                    (kinds ??= new HashSet<Type>()).Add( i );
+                }
+            }
+        }
+        return kinds ?? _noSpaceKinds;
+    }
+
+    static readonly IReadOnlySet<Type> _noSpaceKinds = new HashSet<Type>();
+
+    /// <summary>
     /// Computes a set of (AlsoType, SourceType) from this type set. This returns null if this type set is
     /// already complete. The returned dictionary's keys should be added to this set. Some key (discovered
     /// AlsoType) may already exist in this type set.
