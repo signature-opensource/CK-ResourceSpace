@@ -28,6 +28,24 @@ public class AlsoRegisterTypesTests
         cache.Get( typeof( A ) ).OptionalAlsoRegisterTypes.ShouldBeEmpty();
     }
 
+    // A specialization of [AlsoRegisterType<T>]: its target is its T (CK.TypeScript's [RegisterTypeScriptType<T>]).
+    sealed class SpecializedAttribute<T> : AlsoRegisterTypeAttribute<T>
+    {
+        public string? Setting { get; set; }
+    }
+
+    [Specialized<A>( Setting = "x" ), Specialized<B>]
+    sealed class SpecializedSource { }
+
+    [Test]
+    public void a_specialization_of_AlsoRegisterType_is_an_also_type()
+    {
+        var cache = new GlobalTypeCache();
+        var source = cache.Get( typeof( SpecializedSource ) );
+        source.AlsoRegisterTypes.Select( t => t.Type ).ShouldBe( [typeof( A ), typeof( B )], ignoreOrder: true );
+        source.OptionalAlsoRegisterTypes.ShouldBeEmpty();
+    }
+
     // An attribute class that brings A (required) and D (optional) wherever it is used.
     [AlsoRegisterType<A>, OptionalAlsoRegisterType<D>]
     [System.AttributeUsage( System.AttributeTargets.All )]

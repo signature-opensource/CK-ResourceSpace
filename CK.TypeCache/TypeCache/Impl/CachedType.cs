@@ -303,20 +303,26 @@ sealed partial class CachedType : CachedItem, ICachedType
         }
     }
 
-    // Adds the types of an [AlsoRegisterType<...>] or an [OptionalAlsoRegisterType<...>]. Returns false for another attribute.
+    // Adds the types of an [AlsoRegisterType<...>] or an [OptionalAlsoRegisterType<...>], or of a specialization (a class
+    // derived from one of them, like CK.TypeScript's [RegisterTypeScriptType<T>]): the targets are the generic arguments of
+    // the closed CK.Core base. Returns false for another attribute.
     internal static bool AddAlsoRegisterTypes( GlobalTypeCache cache,
                                                Type attributeType,
                                                ref ImmutableArray<ICachedType>.Builder? b,
                                                ref ImmutableArray<ICachedType>.Builder? bOptional )
     {
-        if( attributeType.Namespace != "CK.Core" ) return false;
         Throw.DebugAssert( "AlsoRegisterTypeAttribute`".Length == 26 );
         Throw.DebugAssert( "OptionalAlsoRegisterTypeAttribute`".Length == 34 );
-        var sName = attributeType.Name.AsSpan();
-        if( IsAlso( sName, "AlsoRegisterTypeAttribute`" ) ) Add( cache, ref b, attributeType );
-        else if( IsAlso( sName, "OptionalAlsoRegisterTypeAttribute`" ) ) Add( cache, ref bOptional, attributeType );
-        else return false;
-        return true;
+        for( var t = attributeType; t != null && t != typeof( Attribute ); t = t.BaseType )
+        {
+            if( !t.IsGenericType || t.Namespace != "CK.Core" ) continue;
+            var sName = t.Name.AsSpan();
+            if( IsAlso( sName, "AlsoRegisterTypeAttribute`" ) ) Add( cache, ref b, t );
+            else if( IsAlso( sName, "OptionalAlsoRegisterTypeAttribute`" ) ) Add( cache, ref bOptional, t );
+            else continue;
+            return true;
+        }
+        return false;
 
         static bool IsAlso( ReadOnlySpan<char> name, string prefix )
         {

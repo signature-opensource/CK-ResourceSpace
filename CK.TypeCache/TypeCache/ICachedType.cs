@@ -113,7 +113,8 @@ public interface ICachedType : ICachedItem
     /// Gets the types that must be considered when this one is considered.
     /// <para>
     /// This is used every time a type is included in a type set (whatever it is).
-    /// See <see cref="AlsoRegisterTypeAttribute{T}"/>.
+    /// See <see cref="AlsoRegisterTypeAttribute{T}"/> (and its specializations: their target is the generic argument of
+    /// their base).
     /// </para>
     /// <para>
     /// They include the types that the attribute classes bring (their own <see cref="AlsoRegisterTypeAttribute{T}"/>)
