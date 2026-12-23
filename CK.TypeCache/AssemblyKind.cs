@@ -45,7 +45,14 @@ public enum AssemblyKind
     /// The assembly's visible types will be registered: it is either marked with a <see cref="IsModelAttribute"/>
     /// or depends (at any depth) on another Model or an assembly that is marked with a <see cref="IsModelDefinerAttribute"/>.
     /// </summary>
-    Model = 32
+    Model = 32,
+
+    /// <summary>
+    /// This assembly is a plugin of the configurator (or its contract): it is marked with a <c>[IsCKonf]</c> attribute
+    /// (CK.CKonf.Abstractions, read by its name) or depends (at any depth) on such an assembly. Being a CKonf is transitive,
+    /// like being an <see cref="Engine"/>, and a CKonf assembly is always an engine.
+    /// </summary>
+    CKonf = 64
 }
 
 /// <summary>
@@ -96,6 +103,13 @@ public static class AssemblyKindExtensions
     public static bool IsEngine( this AssemblyKind kind ) => (kind & AssemblyKind.Engine) != 0;
 
     /// <summary>
+    /// Gets whether this assembly is <see cref="AssemblyKind.CKonf"/>.
+    /// </summary>
+    /// <param name="kind">This kind.</param>
+    /// <returns>Whether this assembly is a plugin of the configurator (or its contract).</returns>
+    public static bool IsCKonf( this AssemblyKind kind ) => (kind & AssemblyKind.CKonf) != 0;
+
+    /// <summary>
     /// Gets whether this assembly is <see cref="AssemblyKind.Model"/> or <see cref="AssemblyKind.ModelDefiner"/>.
     /// </summary>
     /// <param name="kind">This kind.</param>
@@ -117,24 +131,26 @@ public static class AssemblyKindExtensions
     public static bool IsExcludedModelDefiner( this AssemblyKind kind ) => (kind & (AssemblyKind.ModelDefiner | AssemblyKind.Excluded)) == (AssemblyKind.ModelDefiner | AssemblyKind.Excluded);
 
     /// <summary>
-    /// Clears <see cref="AssemblyKind.Model"/> and <see cref="AssemblyKind.ModelDefiner"/> and sets <see cref="AssemblyKind.Engine"/>.
+    /// Clears <see cref="AssemblyKind.Model"/> and <see cref="AssemblyKind.ModelDefiner"/> and sets <see cref="AssemblyKind.Engine"/>
+    /// (the other flags are kept).
     /// </summary>
     /// <param name="k">This kind.</param>
     /// <returns>Returns an engine kind.</returns>
     public static AssemblyKind SetEngine( this AssemblyKind k )
     {
-        k &= AssemblyKind.Model | AssemblyKind.ModelDefiner;
+        k &= ~(AssemblyKind.Model | AssemblyKind.ModelDefiner);
         return k | AssemblyKind.Engine;
     }
 
     /// <summary>
-    /// Clears <see cref="AssemblyKind.ModelDefiner"/> and <see cref="AssemblyKind.Engine"/> and sets <see cref="AssemblyKind.Model"/>.
+    /// Clears <see cref="AssemblyKind.ModelDefiner"/> and <see cref="AssemblyKind.Engine"/> and sets <see cref="AssemblyKind.Model"/>
+    /// (the other flags, like <see cref="AssemblyKind.Excluded"/>, are kept).
     /// </summary>
     /// <param name="k">This kind.</param>
-    /// <returns>Returns an engine kind.</returns>
+    /// <returns>Returns a model kind.</returns>
     public static AssemblyKind SetModel( this AssemblyKind k )
     {
-        k &= AssemblyKind.Engine | AssemblyKind.ModelDefiner;
+        k &= ~(AssemblyKind.Engine | AssemblyKind.ModelDefiner);
         return k | AssemblyKind.Model;
     }
 }

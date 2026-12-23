@@ -296,7 +296,8 @@ public sealed partial class AssemblyCache // BinPathGroup
                 }
             }
 
-            if( cached.Kind.IsModel() )
+            // An excluded model is never a head, and doesn't hide the models that it references.
+            if( cached.Kind.IsModel() && !cached.Kind.IsExcluded() )
             {
                 foreach( var aRef in cached.Models )
                 {
@@ -329,6 +330,7 @@ public sealed partial class AssemblyCache // BinPathGroup
             var refNames = cached.Assembly.GetReferencedAssemblies();
             var rawRefBuilder = ImmutableArray.CreateBuilder<CachedAssembly>( refNames.Length );
             bool isEngine = cached.Kind.IsEngine();
+            bool isCKonf = cached.Kind.IsCKonf();
             bool isModel = cached.Kind.IsModel();
             foreach( var name in refNames )
             {
@@ -345,6 +347,7 @@ public sealed partial class AssemblyCache // BinPathGroup
                     }
                     isEngine = true;
                 }
+                isCKonf |= aRef.Kind.IsCKonf();
                 isModel |= aRef.Kind.IsModelOrDefiner();
             }
             cached._rawReferencedAssembly = rawRefBuilder.MoveToImmutable();
@@ -352,6 +355,8 @@ public sealed partial class AssemblyCache // BinPathGroup
             if( isEngine )
             {
                 cached._kind = cached._kind.SetEngine();
+                // A CKonf assembly is an engine (it references its contract, an engine).
+                if( isCKonf ) cached._kind |= AssemblyKind.CKonf;
                 // An engine is not a Model.
                 isModel = false;
             }

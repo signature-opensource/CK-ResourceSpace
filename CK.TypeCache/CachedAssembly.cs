@@ -64,6 +64,11 @@ public sealed class CachedAssembly : IComparable<CachedAssembly>
         }
     }
 
+    /// <summary>
+    /// The name of the attribute that marks the contract of the configurator's plugins, CK.CKonf.Abstractions: "IsCKonfAttribute".
+    /// </summary>
+    public const string IsCKonfAttributeName = "IsCKonfAttribute";
+
     AssemblyKind GetInitialAssemblyType( bool excluded )
     {
         // Initial type detection. Allocates the CustomAttributes.
@@ -79,17 +84,27 @@ public sealed class CachedAssembly : IComparable<CachedAssembly>
             else if( d.AttributeType.Name == nameof( IsModelAttribute ) ) found |= 1;
             else if( d.AttributeType.Name == nameof( IsEngineAttribute ) ) found |= 2;
             else if( d.AttributeType.Name == nameof( IsModelDefinerAttribute ) ) found |= 4;
+            // The marker of the configurator's plugins is defined by their contract (CK.CKonf.Abstractions).
+            else if( d.AttributeType.Name == IsCKonfAttributeName ) found |= 8;
         }
         if( BitOperations.PopCount( found ) > 1 )
         {
             // We cannot reaaly do anything else here... We cannot exclude the assembly, nor choose one at random because there is no sensible choice.
             // This is a fucked up assembly: the developper must fix this. 
             Throw.CKException( $"""
-                                Invalid assembly '{_assemblyName}': it contains more than one [IsModel], [IsEngine] or [IsModelDefiner].
+                                Invalid assembly '{_assemblyName}': it contains more than one [IsModel], [IsEngine], [IsModelDefiner] or [IsCKonf].
                                 These attributes are mutually exclusive.
                                 """ );
         }
-        var k = found switch { 1 => AssemblyKind.Model, 2 => AssemblyKind.Engine, 4 => AssemblyKind.ModelDefiner, _ => AssemblyKind.None };
+        var k = found switch
+        {
+            1 => AssemblyKind.Model,
+            2 => AssemblyKind.Engine,
+            4 => AssemblyKind.ModelDefiner,
+            // A CKonf assembly is an engine.
+            8 => AssemblyKind.CKonf | AssemblyKind.Engine,
+            _ => AssemblyKind.None
+        };
         if( excluded ) k |= AssemblyKind.Excluded;
         return k;
     }
