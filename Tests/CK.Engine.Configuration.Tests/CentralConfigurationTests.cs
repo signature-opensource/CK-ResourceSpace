@@ -127,6 +127,10 @@ public class CentralConfigurationTests
         projected["App:CK-Monitoring:GlobalDefaultFilter"].ShouldBe( "Trace" );
         projected["App:CK-Monitoring:GrandOutput:Handlers:Console"].ShouldBe( "True" );
         projected["App:Logging:LogLevel:Default"].ShouldBe( "Warning" );
+        // The projection without writing it is the written one.
+        var computed = central.Project( TestHelper.Monitor, front, [new DomainContributor()] ).ShouldNotBeNull();
+        var writtenNode = System.Text.Json.Nodes.JsonNode.Parse( text, documentOptions: new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip } );
+        System.Text.Json.Nodes.JsonNode.DeepEquals( computed, writtenNode ).ShouldBeTrue();
 
         // The projection is the configuration of the AppContext for its Builder.
         Directory.CreateDirectory( root.Combine( "Front/Auth3.Front.App" ) );

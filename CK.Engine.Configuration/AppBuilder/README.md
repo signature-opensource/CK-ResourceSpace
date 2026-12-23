@@ -183,6 +183,8 @@ the projection.
   contributor claims is an error, except `"$schema"` and `"$configurator"` (`CentralConfiguration.ConfiguratorKey`: the
   source of the configurator's catalog, ignored by the Builders). The meaning of what they project is checked by the
   Builder that reads its projection, as for a hand written `ckonf.jsonc`.
+- **`CentralConfiguration.Project` computes a projection without writing it:** the content of the `ckonf.jsonc` of the
+  Builder, for the tools that configure an App as the build does without running it (the configurator's worker).
 - **A Builder of the repository whose AppContext is not in `"AppContexts"` is an error** when the repository has a
   central configuration.
 

@@ -15,7 +15,7 @@ namespace CK.Setup;
 /// AppContexts keyed by their name (an AppContext is what one engine run builds: its Apps and its configurable real
 /// objects; its Builder, "{RootPath}/{Name}.Builder", manages it), the defaults of the Apps ("Defaults:App") and the
 /// root keys that the contributors claim ("Environment"...). The "ckonf.jsonc" of each Builder is a projection of its
-/// AppContext (<see cref="WriteProjection"/>).
+/// AppContext (<see cref="WriteProjection"/>, or <see cref="Project"/> without writing it).
 /// The deployments of the solution are overlays of it, in its "Deployment" folder (see <see cref="CentralDeployment"/>):
 /// its <c>"$PER_DEPLOYMENT"</c> markers are removed when it is read (<see cref="PerDeploymentMarkers"/>).
 /// <code>
@@ -391,6 +391,22 @@ public sealed class CentralConfiguration
         return WriteProjection( monitor, appContext, contributors, appContext.BuilderFolder, relative, null );
     }
 
+    /// <summary>
+    /// Computes the projection of an AppContext without writing it: the content of the "ckonf.jsonc" that
+    /// <see cref="WriteProjection(IActivityMonitor, CentralAppContext, IEnumerable{IAppBuilderContributor})"/> writes in
+    /// its Builder. The tools that configure an App as the build does without running it (the configurator's worker) read
+    /// the Apps there.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="appContext">The AppContext to project.</param>
+    /// <param name="contributors">The contributors, in their order.</param>
+    /// <returns>The projection (its "App" or its "Apps"), null on error.</returns>
+    public JsonObject? Project( IActivityMonitor monitor, CentralAppContext appContext, IEnumerable<IAppBuilderContributor> contributors )
+    {
+        Throw.CheckArgument( appContext.Central == this );
+        return Project( monitor, appContext, contributors, appContext.BuilderFolder, null );
+    }
+
     // The projection of an AppContext in the folder of a Builder: its own (the development), or the one of a generated
     // Builder (a deployment, see CentralDeployment.WriteBuilderProjection): "adjust" completes each App once it is projected.
     internal bool WriteProjection( IActivityMonitor monitor,
@@ -401,6 +417,36 @@ public sealed class CentralConfiguration
                                    Action<CentralApp, JsonObject>? adjust )
     {
         using var _ = monitor.OpenInfo( $"Projecting the AppContext '{appContext.Name}' of '{File}' in '{folder}'." );
+        var node = Project( monitor, appContext, contributors, folder, adjust );
+        if( node == null ) return false;
+        var file = folder.AppendPart( CK.Packaging.Abstractions.CKonfFile.FileName );
+        var text = $"// Generated from {source}: do not edit.{Environment.NewLine}"
+                   + node.ToJsonString( _writeOptions )
+                   + Environment.NewLine;
+        try
+        {
+            if( !Directory.Exists( folder ) )
+            {
+                monitor.Error( $"The folder of the Builder of the AppContext '{appContext.Name}' doesn't exist: '{folder}'." );
+                return false;
+            }
+            if( CkonfReader.WriteGenerated( folder, text, out file ) ) monitor.Info( $"'{file}' written from '{File}'." );
+            return true;
+        }
+        catch( Exception ex )
+        {
+            monitor.Error( $"While writing '{file}'.", ex );
+            return false;
+        }
+    }
+
+    // The projection of an AppContext for the Builder of a folder (its projects are relative to it), null on error.
+    JsonObject? Project( IActivityMonitor monitor,
+                         CentralAppContext appContext,
+                         IEnumerable<IAppBuilderContributor> contributors,
+                         NormalizedPath folder,
+                         Action<CentralApp, JsonObject>? adjust )
+    {
         var node = (JsonObject)appContext.Node.DeepClone();
         node.Remove( RootPathKey );
         var apps = new List<CentralProjectedApp>();
@@ -460,7 +506,7 @@ public sealed class CentralConfiguration
             monitor.Error( $"Unknown key '{key}' in '{File}': no contributor handles it (a missing package reference in the builder?)." );
             success = false;
         }
-        if( !success ) return false;
+        if( !success ) return null;
         foreach( var k in context.PerDeploymentKeys )
         {
             if( !_perDeploymentKeys.Contains( k ) ) _perDeploymentKeys.Add( k );
@@ -470,40 +516,22 @@ public sealed class CentralConfiguration
         success &= ResolveSecretNames( monitor, node, appContext.Name, environment, Domain, File );
         var appDefaults = (JsonObject?)_appDefaults?.DeepClone();
         if( appDefaults != null ) success &= ResolveSecretNames( monitor, appDefaults, "Defaults:App", environment, Domain, File );
-        if( !success ) return false;
+        if( !success ) return null;
         if( appDefaults != null )
         {
             if( IsSealed( appDefaults ) )
             {
                 monitor.Error( $"\"Defaults:App\" can't be sealed in '{File}': every App is a nearer level of it (seal its sections instead)." );
-                return false;
+                return null;
             }
             foreach( var a in apps ) success &= Merge( monitor, a.App.Name, a.Node, appDefaults, "" );
-            if( !success ) return false;
+            if( !success ) return null;
         }
         if( adjust != null )
         {
             foreach( var a in apps ) adjust( a.App, a.Node );
         }
-        var file = folder.AppendPart( CK.Packaging.Abstractions.CKonfFile.FileName );
-        var text = $"// Generated from {source}: do not edit.{Environment.NewLine}"
-                   + node.ToJsonString( _writeOptions )
-                   + Environment.NewLine;
-        try
-        {
-            if( !Directory.Exists( folder ) )
-            {
-                monitor.Error( $"The folder of the Builder of the AppContext '{appContext.Name}' doesn't exist: '{folder}'." );
-                return false;
-            }
-            if( CkonfReader.WriteGenerated( folder, text, out file ) ) monitor.Info( $"'{file}' written from '{File}'." );
-            return true;
-        }
-        catch( Exception ex )
-        {
-            monitor.Error( $"While writing '{file}'.", ex );
-            return false;
-        }
+        return node;
 
         // The defaults are merged: the value of the App wins, the objects are merged. In a "$LOCK", the lowest level wins: a
         // restriction of the defaults can't be raised by an App.
